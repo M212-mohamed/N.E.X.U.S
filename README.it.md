@@ -45,6 +45,7 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 | `metti il volume a 30` / `volume 30` | Volume assoluto della TV |
 | `abbassa il volume di 5` | Cinque scatti di volume |
 | `canale successivo` / `canale 5` | Cambia canale sulla TV |
+| `passa a HDMI 1` / `metti l'ingresso HDMI 2` | Cambia sorgente, ricavando l'id dall'elenco ingressi della TV |
 | `accendi la TV` / `spegni la TV` | Wake-on-LAN e standby |
 | `apri YouTube sul secondo pc` | Mette il comando in coda; il client su quel PC lo esegue |
 | qualsiasi altra cosa | Il modello locale risponde, o chiama una skill se ce n'è una adatta |
@@ -57,7 +58,7 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 | Wake word | Ascolta in locale la parola "Nexus", nessun audio inviato fuori | ✅ v0.2 |
 | Speech to text / text to speech | Modelli locali, la conversazione non lascia il server | ✅ STT + TTS |
 | Intenzioni media | Apre siti (anche per dominio), cerca su Spotify e riproduce un brano nel browser (download sul server) | ✅ v0.4 — il download resta soggetto al blocco anti-bot di YouTube |
-| Intenzioni TV | LG webOS: apri app, volume (anche assoluto e a scatti), canale successivo/precedente/numero, play/pausa, accendi/spegni | 🚧 fatto, mai provato su una TV vera |
+| Intenzioni TV | LG webOS: apri app, volume (anche assoluto e a scatti), canale successivo/precedente/numero, cambio ingresso (HDMI/AV), play/pausa, accendi/spegni | 🚧 fatto, mai provato su una TV vera |
 | Richieste libere | Tutto ciò che non è un comando noto va al modello locale, che può chiamare le skill | 🚧 fatto, serve un modello con supporto ai tool |
 | Skill | Piccoli moduli con nome, descrizione e funzione `run()` | 🚧 8 skill, registro pronto |
 | Configurazione | Un file TOML: server, modello, voce, TV | 🚧 nessuna UI impostazioni |

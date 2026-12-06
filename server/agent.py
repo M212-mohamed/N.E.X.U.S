@@ -57,6 +57,12 @@ CHANNEL_STEP = re.compile(
 CHANNEL_NUM = re.compile(
     r"^(?:vai\s+al\s+|metti\s+(?:il\s+)?)?canale\s+(?P<num>\d{1,3})$", re.IGNORECASE
 )
+INPUT = re.compile(
+    r"^(?:passa|vai|metti|porta|switch)\s+(?:su|a|ad|al|alla|all['’]?|nell['’]?)?\s*"
+    r"(?:l['’]\s*)?(?:ingresso|sorgente|input)?\s*"
+    r"(?P<src>hdmi\s*\d{1,2}|av\s*\d?|antenna|digitale|usb\s*\d?)$",
+    re.IGNORECASE,
+)
 MUTE = re.compile(r"^(?:muto|silenzio|muta)$", re.IGNORECASE)
 UNMUTE = re.compile(r"^(?:togli il muto|smuta)$", re.IGNORECASE)
 TRAILING_PREP = re.compile(r"\s+(?:su|sul|sulla|sullo|in|nella|nel|alla|della)\s*$", re.IGNORECASE)
@@ -243,6 +249,10 @@ class Agent:
             return Reply(str(exc), "rules", "media_play")
 
     async def _tv_control(self, command: str) -> Reply | None:
+        source = INPUT.match(command)
+        if source:
+            wanted = re.sub(r"\s+", " ", source.group("src").strip())
+            return await self._tv("tv_input", {"source": wanted})
         volume_set = VOLUME_SET.match(command)
         if volume_set:
             level = int(volume_set.group("level") or volume_set.group("bare"))
@@ -328,6 +338,7 @@ class Agent:
         tv_only = any(
             pattern.match(cleaned)
             for pattern in (
+                INPUT,
                 VOLUME_SET,
                 VOLUME_STEP,
                 VOLUME_UP,

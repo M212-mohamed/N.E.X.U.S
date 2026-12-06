@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import re
 import sys
 from contextlib import asynccontextmanager
 from typing import Any
@@ -23,6 +24,30 @@ MEDIA_ACTIONS = {
 
 class TvUnavailable(RuntimeError):
     """La TV non è configurata, spenta o non raggiungibile."""
+
+
+def _norm(text: object) -> str:
+    value = re.sub(r"[\s_]+", " ", str(text).strip().lower())
+    # «HDMI2» e «HDMI_2» devono valere come «HDMI 2».
+    return re.sub(r"^(hdmi|usb|av)(\d)", r"\1 \2", value)
+
+
+def input_devices(inputs: Any) -> list[dict[str, Any]]:
+    """`client.inputs` è un dict per appId; accettiamo anche una lista."""
+    if isinstance(inputs, dict):
+        return [item for item in inputs.values() if isinstance(item, dict)]
+    return [item for item in (inputs or []) if isinstance(item, dict)]
+
+
+def match_input(name: str, inputs: Any) -> dict[str, Any] | None:
+    """Trova l'ingresso dall'etichetta («HDMI 1») o dall'id («HDMI_1»)."""
+    wanted = _norm(name)
+    if not wanted:
+        return None
+    for item in input_devices(inputs):
+        if wanted in (_norm(item.get("label", "")), _norm(item.get("id", ""))):
+            return item
+    return None
 
 
 def match_app(name: str, apps: list[dict[str, Any]]) -> str | None:
@@ -196,6 +221,37 @@ class LgTv:
             except Exception as exc:
                 raise TvUnavailable(f"la TV ha rifiutato il comando: {exc}") from exc
 
+    async def input_source(self, source: str) -> str:
+        async with self._connected() as client:
+            try:
+                inputs = getattr(client, "inputs", None) or {}
+                found = match_input(source, inputs)
+                if found is None:
+                    labels = sorted(
+                        {
+                            str(item.get("label") or item.get("id"))
+                            for item in input_devices(inputs)
+                            if item.get("label") or item.get("id")
+                        }
+                    )
+                    if not labels:
+                        raise TvUnavailable(
+                            f"La TV non ha elencato gli ingressi: «{source}» non impostato."
+                        )
+                    raise TvUnavailable(
+                        f"«{source}» non è tra gli ingressi della TV. "
+                        f"Disponibili: {', '.join(labels)}"
+                    )
+                input_id = str(found.get("id") or found.get("appId") or "")
+                if not input_id:
+                    raise TvUnavailable(f"L'ingresso «{source}» non ha un id utilizzabile.")
+                await client.set_input(input_id)
+                return f"Ho messo la TV su {found.get('label') or input_id}."
+            except TvUnavailable:
+                raise
+            except Exception as exc:
+                raise TvUnavailable(f"la TV ha rifiutato il comando: {exc}") from exc
+
     async def power(self, action: str) -> str:
         if not self.configured:
             raise TvUnavailable(self._needs_config())
@@ -264,6 +320,10 @@ async def _run_channel(args: dict[str, Any]) -> str:
     return await controller().channel(
         str(args["action"]), str(number) if number is not None else None
     )
+
+
+async def _run_input(args: dict[str, Any]) -> str:
+    return await controller().input_source(str(args["source"]))
 
 
 async def _run_power(args: dict[str, Any]) -> str:
@@ -370,7 +430,26 @@ tv_power = Skill(
     },
 )
 
-TV_SKILLS = [tv_launch, tv_media, tv_volume, tv_channel, tv_power]
+tv_input = Skill(
+    name="tv_input",
+    description=(
+        "Cambia la sorgente della TV: HDMI 1, HDMI 2, AV, antenna, USB. "
+        "L'id viene ricavato dall'elenco ingressi della TV."
+    ),
+    run=_run_input,
+    parameters={
+        "type": "object",
+        "properties": {
+            "source": {
+                "type": "string",
+                "description": "Ingresso, es. HDMI 1 oppure AV",
+            }
+        },
+        "required": ["source"],
+    },
+)
+
+TV_SKILLS = [tv_launch, tv_media, tv_volume, tv_channel, tv_input, tv_power]
 
 
 async def _pair(host: str) -> None:
