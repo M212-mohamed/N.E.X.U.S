@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import skills
+from . import playback, skills
 from .agent import Agent
 from .config import load_config
 from voice import pipeline
@@ -79,7 +79,24 @@ def list_skills() -> dict[str, list[dict[str, str]]]:
 @app.post("/api/chat")
 async def chat(body: ChatIn) -> dict[str, str | None]:
     reply = await agent.chat(body.message)
-    return {"reply": reply.text, "source": reply.source, "skill": reply.skill}
+    return {
+        "reply": reply.text,
+        "source": reply.source,
+        "skill": reply.skill,
+        "audio": reply.audio,
+    }
+
+
+@app.get("/api/media/audio/{name}")
+def media_audio(name: str) -> FileResponse:
+    path = playback.audio_path(name)
+    if path is None:
+        raise HTTPException(status_code=404, detail="file audio non trovato")
+    return FileResponse(
+        path,
+        media_type=playback.media_type(path),
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
 
 
 @app.get("/api/voice")

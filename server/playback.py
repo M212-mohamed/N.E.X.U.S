@@ -1,0 +1,145 @@
+"""Playback audio: cerca il brano, lo scarica sul server e lo serve al browser.
+
+Il mini server è headless: le casse vere sono quelle del dispositivo su cui apri
+la chat, quindi l'audio viene servito come file e riprodotto lì.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CACHE = ROOT / ".cache" / "media"
+
+# Nome file ammesso: chiave esadecimale + estensione audio nota (niente path).
+NAME = re.compile(r"^[a-f0-9]{16}\.(m4a|webm|mp3|opus|ogg|wav)$")
+TYPES = {
+    ".m4a": "audio/mp4",
+    ".webm": "audio/webm",
+    ".mp3": "audio/mpeg",
+    ".opus": "audio/ogg",
+    ".ogg": "audio/ogg",
+    ".wav": "audio/wav",
+}
+
+
+class PlaybackUnavailable(RuntimeError):
+    """Playback non possibile: libreria mancante, rete bloccata, brano troppo lungo."""
+
+
+_LAST: dict | None = None
+
+
+def last() -> dict | None:
+    """Ultimo brano preparato, per allegare il player alla risposta."""
+    return _LAST
+
+
+def _key(query: str) -> str:
+    return hashlib.sha1(query.strip().lower().encode("utf-8")).hexdigest()[:16]
+
+
+def audio_path(name: str) -> Path | None:
+    """Percorso di un file servibile, oppure None se il nome non è ammesso."""
+    if not NAME.match(name):
+        return None
+    path = (CACHE / name).resolve()
+    if CACHE.resolve() not in path.parents or not path.is_file():
+        return None
+    return path
+
+
+def media_type(path: Path) -> str:
+    return TYPES.get(path.suffix.lower(), "application/octet-stream")
+
+
+def _friendly(exc: Exception) -> str:
+    text = str(exc)
+    if "Sign in to confirm" in text or "bot" in text.lower():
+        return (
+            "YouTube chiede un accesso da questa rete (controllo anti-bot). "
+            "Da casa di solito basta riprovare; se insiste, esporta i cookie del browser "
+            "e imposta [media] cookies_file in config/nexus.toml."
+        )
+    return f"Non riesco a scaricare il brano: {text[:300]}"
+
+
+def _download(query: str, cookies: str, key: str) -> dict:
+    try:
+        import yt_dlp
+    except ImportError as exc:
+        raise PlaybackUnavailable(
+            "yt-dlp non installato: pip install -r requirements-media.txt"
+        ) from exc
+
+    CACHE.mkdir(parents=True, exist_ok=True)
+    target = query if query.startswith(("http://", "https://")) else f"ytsearch1:{query}"
+    options = {
+        "format": "bestaudio/best",
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": True,
+        "socket_timeout": 20,
+        "outtmpl": str(CACHE / f"{key}.%(ext)s"),
+    }
+    if cookies:
+        options["cookiefile"] = cookies
+
+    try:
+        with yt_dlp.YoutubeDL(options) as ydl:
+            info = ydl.extract_info(target, download=True)
+    except Exception as exc:  # yt-dlp alza tipi propri
+        raise PlaybackUnavailable(_friendly(exc)) from exc
+
+    if info.get("_type") == "playlist":
+        entries = info.get("entries") or []
+        if not entries:
+            raise PlaybackUnavailable("Nessun risultato per questa ricerca.")
+        info = entries[0]
+
+    files = sorted(CACHE.glob(f"{key}.*"))
+    files = [f for f in files if f.suffix != ".json"]
+    if not files:
+        raise PlaybackUnavailable("Il brano è stato trovato ma il file non è stato salvato.")
+
+    result = {
+        "title": str(info.get("title") or query),
+        "duration": int(info.get("duration") or 0),
+        "url": f"/api/media/audio/{files[0].name}",
+        "file": files[0].name,
+    }
+    (CACHE / f"{key}.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+    return result
+
+
+async def prepare(query: str, cookies: str = "", max_seconds: int = 900) -> dict:
+    """Scarica (o riusa dalla cache) il brano e restituisce titolo e URL locale."""
+    global _LAST
+    query = query.strip()
+    if not query:
+        raise PlaybackUnavailable("Mi serve il nome di un brano o di un artista.")
+
+    key = _key(query)
+    sidecar = CACHE / f"{key}.json"
+    if sidecar.is_file():
+        try:
+            cached = json.loads(sidecar.read_text(encoding="utf-8"))
+        except ValueError:
+            cached = None
+        if cached and audio_path(str(cached.get("file", ""))):
+            _LAST = cached
+            return cached
+
+    result = await asyncio.to_thread(_download, query, cookies, key)
+    _LAST = result
+    if max_seconds and result["duration"] > max_seconds:
+        raise PlaybackUnavailable(
+            f"«{result['title']}» dura {result['duration'] // 60} minuti: troppo lunga "
+            f"(limite {max_seconds // 60} minuti, [media] max_seconds)."
+        )
+    return result

@@ -38,6 +38,15 @@ tts_voice = "it_IT-paola-medium"
 # 1.0 = velocità normale, 0.9 più lento, 1.1 più veloce.
 tts_speed = 1.0
 
+[media]
+# "metti Ice Cube" scarica l'audio sul server e lo riproduce nella chat.
+# Serve: pip install -r requirements-media.txt
+enabled = true
+# Se YouTube chiede un accesso, esporta i cookie del browser in un file e indica qui il percorso.
+cookies_file = ""
+# Limite di durata per brano, in secondi.
+max_seconds = 900
+
 [agent]
 # Il modello locale può chiamare le skill da solo (tool calling).
 # Le azioni marcate come pericolose restano bloccate finché questo è false.

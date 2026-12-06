@@ -34,6 +34,9 @@ class Config:
     tv_client_key: str = ""
     tv_mac: str = ""
     allow_destructive: bool = False
+    media_enabled: bool = True
+    media_cookies: str = ""
+    media_max_seconds: int = 900
 
 
 def config_path() -> Path:
@@ -55,6 +58,7 @@ def load_config(path: Path | None = None) -> Config:
     llm = data.get("llm", {})
     voice = data.get("voice", {})
     tv = data.get("tv", {})
+    media = data.get("media", {})
     default = Config()
     return Config(
         host=str(server.get("host", default.host)),
@@ -79,4 +83,7 @@ def load_config(path: Path | None = None) -> Config:
         tv_client_key=str(tv.get("client_key", default.tv_client_key)),
         tv_mac=str(tv.get("mac", default.tv_mac)),
         allow_destructive=bool(data.get("agent", {}).get("allow_destructive", default.allow_destructive)),
+        media_enabled=bool(media.get("enabled", default.media_enabled)),
+        media_cookies=str(media.get("cookies_file", default.media_cookies)),
+        media_max_seconds=int(media.get("max_seconds", default.media_max_seconds)),
     )

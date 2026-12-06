@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from . import skills
+from . import playback, skills
 from .config import Config
 from .skills.tv import TvUnavailable
 
@@ -85,6 +85,7 @@ class Reply:
     text: str
     source: str  # "rules", "model" oppure "offline"
     skill: str | None = None
+    audio: str | None = None
 
 
 def _clean(text: str) -> str:
@@ -209,7 +210,25 @@ class Agent:
         match = PLAY_SPOTIFY.match(cleaned) or PLAY.match(cleaned)
         if match:
             query = FILLER.sub("", match.group("query")).strip() or match.group("query")
-            return Reply(await self._call("spotify_search", {"query": query}), "rules", "spotify_search")
+            if self.config.media_enabled:
+                try:
+                    result = await playback.prepare(
+                        query, self.config.media_cookies, self.config.media_max_seconds
+                    )
+                    return Reply(
+                        f"Riproduco «{result['title']}».",
+                        "rules",
+                        "media_play",
+                        audio=result["url"],
+                    )
+                except playback.PlaybackUnavailable as exc:
+                    fallback = await self._call("spotify_search", {"query": query})
+                    return Reply(f"{exc} Intanto: {fallback}", "rules", "spotify_search")
+            return Reply(
+                await self._call("spotify_search", {"query": query}),
+                "rules",
+                "spotify_search",
+            )
 
         return None
 
@@ -290,6 +309,10 @@ class Agent:
             text = str(data.get("content") or "").strip()
             if not text and used:
                 text = "Fatto."
-            return Reply(text, "model", used)
+            audio = None
+            if used == "media_play":
+                track = playback.last()
+                audio = str(track["url"]) if track else None
+            return Reply(text, "model", used, audio)
         except (httpx.HTTPError, KeyError, ValueError):
             return Reply(OFFLINE.format(model=self.config.llm_model), "offline")

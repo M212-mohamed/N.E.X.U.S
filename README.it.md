@@ -35,9 +35,9 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 | --- | --- |
 | `Nexus, apri YouTube` | Apre l'app YouTube sulla TV se configurata, altrimenti risponde con il link |
 | `apri Netflix` / `apri Spotify` | Idem: app sulla TV, oppure URL su un server headless |
-| `apri Spotify e metti Ice Cube` | Apre la ricerca di Spotify per quell'artista |
-| `metti qualcosa dei Pink Floyd` | Toglie il «qualcosa dei» e apre la ricerca Spotify per «Pink Floyd» |
-| `cercami i Pink Floyd` | Con un modello con tool: chiama da solo la skill di ricerca Spotify |
+| `apri Spotify e metti Ice Cube` | Scarica il brano sul server e lo riproduce nella chat |
+| `metti qualcosa dei Pink Floyd` | Toglie il «qualcosa dei», trova «Pink Floyd» e lo riproduce |
+| `cercami i Pink Floyd` | Con un modello con tool: chiama da solo la skill di playback |
 | `nella TV apri Netflix` | Apre l'app sulla TV LG |
 | `pausa` / `avanti` / `indietro` | Manda il comando di trasporto alla TV |
 | `alza il volume` / `muto` | Volume della TV |
@@ -51,7 +51,7 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 | Chat web locale | Interfaccia su `http://localhost:3000`, stesso agente del percorso vocale | ✅ v0.1 |
 | Wake word | Ascolta in locale la parola "Nexus", nessun audio inviato fuori | ✅ v0.2 |
 | Speech to text / text to speech | Modelli locali, la conversazione non lascia il server | ✅ STT + TTS |
-| Intenzioni media | YouTube / Spotify / Netflix e ricerca Spotify; su server headless il link o l'app sulla TV | 🚧 parziale: nessun controllo di riproduzione |
+| Intenzioni media | Apre siti, cerca su Spotify e riproduce un brano nel browser (download sul server) | 🚧 playback fatto; YouTube blocca gli IP dei datacenter |
 | Intenzioni TV | LG webOS: apri app, volume, muto, play/pausa, accendi/spegni | 🚧 fatto, mai provato su una TV vera |
 | Richieste libere | Tutto ciò che non è un comando noto va al modello locale, che può chiamare le skill | 🚧 fatto, serve un modello con supporto ai tool |
 | Skill | Piccoli moduli con nome, descrizione e funzione `run()` | 🚧 6 skill, registro pronto |
@@ -96,6 +96,7 @@ Quello che il codice usa oggi.
 | Modello locale | Ollama, `/api/chat` nativo con `tools` | Tool calling senza colla aggiuntiva |
 | Web UI | Una pagina HTML, JS puro | Niente da compilare, funziona da qualsiasi dispositivo in LAN |
 | TV LG | `aiowebostv` (SSAP su WebSocket) | La stessa libreria che usa Home Assistant |
+| Playback | `yt-dlp` | Trova l'audio e lo scarica una volta; il browser riproduce il file |
 | Siti / media | `webbrowser` se esiste un display | Su una macchina headless l'agente dà il link |
 
 ## Hardware
@@ -173,6 +174,27 @@ Poi di' **«Nexus, nella TV apri Netflix»**, «pausa», «alza il volume», «s
 
 Cosa la TV non può fare: aprire Netflix porta alla sua home (scegliere un titolo richiede il telecomando), e la riproduzione dentro un'app risponde solo ai comandi di trasporto. Con Spotify Free la riproduzione non è comandabile affatto.
 
+### Playback (opzionale)
+
+«Metti Ice Cube» scarica l'audio **sul server** e la chat lo riproduce con un piccolo player: il suono esce dal dispositivo che stai usando, che è quello che serve su una macchina senza casse.
+
+```bash
+pip install -r requirements-media.txt
+```
+
+```toml
+[media]
+enabled = true
+cookies_file = ""     # solo se YouTube chiede un accesso
+max_seconds = 900     # rifiuta brani più lunghi di 15 minuti
+```
+
+La prima richiesta di un brano lo scarica (qualche secondo, qualche MB) in `.cache/media/`, le successive lo riusano. `GET /api/media/audio/<file>` lo serve con supporto alle Range, quindi nella barra del player puoi spostarti.
+
+- **YouTube può rifiutare.** Da un IP di datacenter risponde «Sign in to confirm you're not a bot». Da casa di solito funziona; quando non funziona l'agente lo dice e ripiega sulla ricerca Spotify, invece di fingere di riprodurre.
+- Se il controllo continua, esporta i cookie del browser in un file e metti il percorso in `cookies_file`.
+- I download sono per uso personale: controlla i termini di YouTube nel tuo paese.
+
 ## Struttura del progetto
 
 ```
@@ -180,6 +202,7 @@ nexus/
 ├── server/
 │   ├── main.py          API HTTP, rotte chat e voce
 │   ├── agent.py         router delle intenzioni, tool calling, client del modello
+│   ├── playback.py      ricerca e download audio, cache, /api/media/audio
 │   ├── config.py        caricamento della config TOML
 │   └── skills/          un modulo per capacità: media, tv (LG webOS)
 ├── voice/
@@ -195,6 +218,7 @@ nexus/
 ├── requirements.txt
 ├── requirements-voice.txt
 ├── requirements-tv.txt
+├── requirements-media.txt
 └── README.md
 ```
 
@@ -202,7 +226,7 @@ nexus/
 
 - **v0.1 — Scheletro.** ✅ Server, config, chat locale, comandi a regole.
 - **v0.2 — Voce.** ✅ Wake word, STT, TTS, risposte parlate (microfono non ancora provato).
-- **v0.3 — Azioni.** 🚧 TV LG fatta; media limitati da Spotify Free; tool calling funziona con un modello che lo supporta.
+- **v0.3 — Azioni.** 🚧 TV LG fatta, playback fatto; tool calling funziona con un modello che lo supporta.
 - **v0.4 — Estendibilità.** Formato delle skill documentato, skill di esempio, impostazioni nella web UI.
 - **v0.5 — Tutorial.** Guida completa per chi parte da zero, più `docs/`.
 

@@ -1,0 +1,2 @@
+# Extra opzionali per il playback audio (ricerca e download da YouTube).
+yt-dlp>=2025.1

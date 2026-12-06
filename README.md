@@ -35,9 +35,9 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 | --- | --- |
 | `Nexus, apri YouTube` | Opens the YouTube app on the TV if configured, otherwise answers with the link |
 | `apri Netflix` / `apri Spotify` | Same: TV app, or the URL on a headless server |
-| `apri Spotify e metti Ice Cube` | Opens the Spotify search for that artist |
-| `metti qualcosa dei Pink Floyd` | Strips the filler and opens the Spotify search for "Pink Floyd" |
-| `cercami i Pink Floyd` | With a model that supports tools: it calls the Spotify search skill itself |
+| `apri Spotify e metti Ice Cube` | Downloads the track on the server and plays it in the chat |
+| `metti qualcosa dei Pink Floyd` | Strips the filler, finds "Pink Floyd" and plays it |
+| `cercami i Pink Floyd` | With a model that supports tools: it calls the playback skill itself |
 | `nella TV apri Netflix` | Opens the app on the LG TV |
 | `pausa` / `avanti` / `indietro` | Sends the transport command to the TV |
 | `alza il volume` / `muto` | TV volume |
@@ -51,7 +51,7 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 | Local web chat | Chat UI on `http://localhost:3000`, same agent as the voice path | ✅ v0.1 |
 | Wake word | Listens locally for "Nexus", no audio sent anywhere | ✅ v0.2 |
 | Speech to text / text to speech | Local models, the conversation never leaves the server | ✅ STT + TTS |
-| Media intents | YouTube / Spotify / Netflix and Spotify search; on a headless server the link or the TV app | 🚧 partial: no playback control |
+| Media intents | Opens sites, searches Spotify and plays a track in the browser (server-side download) | 🚧 playback built; YouTube blocks datacenter IPs |
 | TV intents | LG webOS: open apps, volume, mute, play/pause, power on/off | 🚧 built, never run against a real TV |
 | Free-form requests | Anything that is not a known command goes to the local model, which can call the skills | 🚧 built, needs a model with tool support |
 | Skills | Small modules with a name, a description and a `run()` function | 🚧 6 skills, registry in place |
@@ -96,6 +96,7 @@ What the code uses today.
 | Local model | Ollama, native `/api/chat` with `tools` | Tool calling without extra glue |
 | Web UI | One HTML page, vanilla JS | Nothing to build, works from any device on the LAN |
 | LG TV | `aiowebostv` (SSAP over WebSocket) | Same library Home Assistant uses |
+| Playback | `yt-dlp` | Finds the audio and downloads it once; the browser plays the file |
 | Sites / media | `webbrowser` when a display exists | On a headless box the agent gives the link instead |
 
 ## Hardware
@@ -173,6 +174,27 @@ Then say **"Nexus, nella TV apri Netflix"**, "pausa", "alza il volume", "spegni 
 
 What the TV cannot do: opening Netflix lands on its home screen (picking a title needs the remote), and playback inside an app only reacts to transport commands. Spotify playback cannot be controlled at all without Premium.
 
+### Playback (optional)
+
+"Metti Ice Cube" downloads the audio **on the server** and the chat plays it with a small player — the sound comes out of the device you are using, which is what you want from a headless box.
+
+```bash
+pip install -r requirements-media.txt
+```
+
+```toml
+[media]
+enabled = true
+cookies_file = ""     # only if YouTube asks for a login
+max_seconds = 900     # refuse anything longer than 15 minutes
+```
+
+The first request for a track downloads it (a few seconds, a few MB) into `.cache/media/` and later requests reuse it. `GET /api/media/audio/<file>` serves it with Range support, so seeking in the player works.
+
+- **YouTube may refuse.** From a datacenter IP it answers "Sign in to confirm you're not a bot". From a home connection it usually works; when it does not, the agent says so and falls back to the Spotify search instead of pretending to play.
+- Export the browser cookies to a file and set `cookies_file` if the check keeps coming back.
+- Downloads are for personal use: check YouTube's terms in your country.
+
 ## Project structure
 
 ```
@@ -180,6 +202,7 @@ nexus/
 ├── server/
 │   ├── main.py          HTTP API, chat and voice routes
 │   ├── agent.py         intent router, tool calling, model client
+│   ├── playback.py      audio search/download, cache, /api/media/audio
 │   ├── config.py        TOML config loading
 │   └── skills/          one module per ability: media, tv (LG webOS)
 ├── voice/
@@ -195,6 +218,7 @@ nexus/
 ├── requirements.txt
 ├── requirements-voice.txt
 ├── requirements-tv.txt
+├── requirements-media.txt
 └── README.it.md
 ```
 
@@ -202,7 +226,7 @@ nexus/
 
 - **v0.1 — Skeleton.** ✅ Server, config, local chat, rule-based commands.
 - **v0.2 — Voice.** ✅ Wake word, STT, TTS, spoken replies (microphone not yet tested).
-- **v0.3 — Actions.** 🚧 LG TV built; media limited by Spotify Free; tool calling works with a model that supports it.
+- **v0.3 — Actions.** 🚧 LG TV built, playback built; tool calling works with a model that supports it.
 - **v0.4 — Extensibility.** Skill format documented, example skills, settings in the web UI.
 - **v0.5 — Tutorial.** Complete setup guide, written for people starting from zero, plus `docs/`.
 

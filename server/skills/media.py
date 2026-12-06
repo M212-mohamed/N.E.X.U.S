@@ -48,10 +48,7 @@ def _run_open_site(args: dict[str, Any]) -> str:
 def _run_spotify_search(args: dict[str, Any]) -> str:
     query = str(args["query"]).strip()
     _open(f"https://open.spotify.com/search/{quote(query)}")
-    return (
-        f"Ho aperto la ricerca di Spotify per «{query}». "
-        "La riproduzione vera e propria arriva con la v0.3."
-    )
+    return f"Ho aperto la ricerca di Spotify per «{query}»: scegli tu il brano dai risultati."
 
 
 open_site = Skill(
@@ -79,6 +76,40 @@ spotify_search = Skill(
         "type": "object",
         "properties": {
             "query": {"type": "string", "description": "Artista o brano da cercare"}
+        },
+        "required": ["query"],
+    },
+)
+
+
+def _cookies() -> tuple[str, int]:
+    from server.config import load_config
+
+    config = load_config()
+    return config.media_cookies, config.media_max_seconds
+
+
+async def _run_play(args: dict[str, Any]) -> str:
+    from server import playback
+
+    query = str(args["query"]).strip()
+    cookies, max_seconds = _cookies()
+    try:
+        result = await playback.prepare(query, cookies, max_seconds)
+        return f"Riproduco «{result['title']}»: usa il player nella chat."
+    except playback.PlaybackUnavailable as exc:
+        fallback = _run_spotify_search({"query": query})
+        return f"{exc} Intanto: {fallback}"
+
+
+media_play = Skill(
+    name="media_play",
+    description="Riproduce davvero un brano o un artista, cercandolo e servendo l'audio al browser.",
+    run=_run_play,
+    parameters={
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "description": "Brano o artista da riprodurre"}
         },
         "required": ["query"],
     },
