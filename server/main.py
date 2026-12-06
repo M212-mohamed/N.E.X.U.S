@@ -51,6 +51,10 @@ class VoiceIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 
+class MediaControlIn(BaseModel):
+    action: str = Field(pattern="^(play|pause|resume|next|previous|stop)$")
+
+
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
     return FileResponse(WEB_DIR / "index.html")
@@ -85,6 +89,20 @@ async def chat(body: ChatIn) -> dict[str, str | None]:
         "skill": reply.skill,
         "audio": reply.audio,
     }
+
+
+@app.get("/api/media/state")
+def media_state() -> dict[str, object]:
+    return playback.state()
+
+
+@app.post("/api/media/control")
+def media_control(body: MediaControlIn) -> dict[str, object]:
+    try:
+        message = playback.control(body.action)
+    except playback.PlaybackUnavailable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"message": message, "state": playback.state()}
 
 
 @app.get("/api/media/audio/{name}")

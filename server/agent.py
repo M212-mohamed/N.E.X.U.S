@@ -147,6 +147,30 @@ class Agent:
         except Exception as exc:
             return Reply(f"Problema con la TV: {exc}", "rules")
 
+    async def _player_control(self, command: str) -> Reply | None:
+        """Comandi per il player del browser, se c'è della musica in coda."""
+        if not playback.active():
+            return None
+        action = None
+        if re.match(r"^(?:pausa|metti in pausa)$", command, re.IGNORECASE):
+            action = "pause"
+        elif re.match(r"^(?:riprendi|riproduci|play)$", command, re.IGNORECASE):
+            action = "play"
+        elif re.match(r"^(?:avanti|next|prossimo|prossima)$", command, re.IGNORECASE):
+            action = "next"
+        elif re.match(r"^(?:indietro|previous|precedente)$", command, re.IGNORECASE):
+            action = "previous"
+        elif re.match(
+            r"^(?:stop|ferma|ferma la musica|spegni la musica)$", command, re.IGNORECASE
+        ):
+            action = "stop"
+        if action is None:
+            return None
+        try:
+            return Reply(playback.control(action), "rules", "media_play")
+        except playback.PlaybackUnavailable as exc:
+            return Reply(str(exc), "rules", "media_play")
+
     async def _tv_control(self, command: str) -> Reply | None:
         if MUTE.match(command):
             return await self._tv("tv_volume", {"action": "mute"})
@@ -195,6 +219,10 @@ class Agent:
             if app:
                 return await self._tv("tv_launch", {"app": app.group("app").strip()})
 
+        reply = await self._player_control(cleaned)
+        if reply is not None:
+            return reply
+
         if self.config.tv_host:
             reply = await self._tv_control(cleaned)
             if reply is not None:
@@ -215,6 +243,7 @@ class Agent:
                     result = await playback.prepare(
                         query, self.config.media_cookies, self.config.media_max_seconds
                     )
+                    playback.start(result)
                     return Reply(
                         f"Riproduco «{result['title']}».",
                         "rules",

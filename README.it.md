@@ -39,7 +39,7 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 | `metti qualcosa dei Pink Floyd` | Toglie il «qualcosa dei», trova «Pink Floyd» e lo riproduce |
 | `cercami i Pink Floyd` | Con un modello con tool: chiama da solo la skill di playback |
 | `nella TV apri Netflix` | Apre l'app sulla TV LG |
-| `pausa` / `avanti` / `indietro` | Manda il comando di trasporto alla TV |
+| `pausa` / `riprendi` / `avanti` / `stop` | Comanda il player della musica; senza musica in coda, la TV |
 | `alza il volume` / `muto` | Volume della TV |
 | `accendi la TV` / `spegni la TV` | Wake-on-LAN e standby |
 | qualsiasi altra cosa | Il modello locale risponde, o chiama una skill se ce n'è una adatta |
@@ -194,6 +194,8 @@ La prima richiesta di un brano lo scarica (qualche secondo, qualche MB) in `.cac
 - **YouTube può rifiutare.** Da un IP di datacenter risponde «Sign in to confirm you're not a bot». Da casa di solito funziona; quando non funziona l'agente lo dice e ripiega sulla ricerca Spotify, invece di fingere di riprodurre.
 - Se il controllo continua, esporta i cookie del browser in un file e metti il percorso in `cookies_file`.
 - I download sono per uso personale: controlla i termini di YouTube nel tuo paese.
+
+Mentre un brano suona l'agente capisce **«pausa», «riprendi», «avanti», «indietro», «stop»**: i comandi cambiano lo stato del player sul server (`/api/media/state`, `/api/media/control`) e la pagina lo segue ogni due secondi. Quando non c'è musica, le stesse parole vanno alla TV se è configurata.
 
 ## Struttura del progetto
 

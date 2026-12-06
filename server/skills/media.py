@@ -96,6 +96,7 @@ async def _run_play(args: dict[str, Any]) -> str:
     cookies, max_seconds = _cookies()
     try:
         result = await playback.prepare(query, cookies, max_seconds)
+        playback.start(result)
         return f"Riproduco «{result['title']}»: usa il player nella chat."
     except playback.PlaybackUnavailable as exc:
         fallback = _run_spotify_search({"query": query})

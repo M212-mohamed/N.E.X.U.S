@@ -39,6 +39,69 @@ def last() -> dict | None:
     return _LAST
 
 
+_QUEUE: list[dict] = []
+_INDEX = -1
+_PLAYING = False
+
+
+def active() -> bool:
+    return bool(_QUEUE)
+
+
+def current() -> dict | None:
+    if 0 <= _INDEX < len(_QUEUE):
+        return _QUEUE[_INDEX]
+    return None
+
+
+def state() -> dict:
+    track = current()
+    return {
+        "playing": _PLAYING and track is not None,
+        "url": str(track["url"]) if track else "",
+        "title": str(track["title"]) if track else "",
+        "index": _INDEX,
+        "count": len(_QUEUE),
+        "queue": [str(item["title"]) for item in _QUEUE],
+    }
+
+
+def start(result: dict) -> None:
+    global _INDEX, _PLAYING
+    _QUEUE.append(result)
+    _INDEX = len(_QUEUE) - 1
+    _PLAYING = True
+
+
+def control(action: str) -> str:
+    """play/pause/next/previous/stop sul player del browser."""
+    global _INDEX, _PLAYING
+    track = current()
+    if track is None:
+        raise PlaybackUnavailable("Non c'è niente in riproduzione.")
+
+    if action in ("play", "resume"):
+        _PLAYING = True
+        return f"Riprendo «{track['title']}»."
+    if action == "pause":
+        _PLAYING = False
+        return f"In pausa: «{track['title']}»."
+    if action == "stop":
+        _PLAYING = False
+        return "Musica ferma."
+    if action in ("next", "previous"):
+        target = _INDEX + (1 if action == "next" else -1)
+        if not 0 <= target < len(_QUEUE):
+            _PLAYING = False
+            raise PlaybackUnavailable(
+                "Fine della coda." if action == "next" else "Sei già al primo brano."
+            )
+        _INDEX = target
+        _PLAYING = True
+        return f"Ora: «{_QUEUE[_INDEX]['title']}»."
+    raise PlaybackUnavailable(f"Comando player sconosciuto: {action}")
+
+
 def _key(query: str) -> str:
     return hashlib.sha1(query.strip().lower().encode("utf-8")).hexdigest()[:16]
 

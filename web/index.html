@@ -192,7 +192,7 @@
           if (!res.ok) throw new Error("HTTP " + res.status);
           const data = await res.json();
           add(data.reply, "nexus", labels[data.source] || data.source);
-          if (data.audio) addAudio(data.audio);
+          if (data.audio) syncPlayer();
           say(data.reply);
         } catch (err) {
           add("Errore di comunicazione con il server: " + err.message, "nexus");
@@ -202,16 +202,30 @@
         }
       }
 
-      function addAudio(src) {
-        const audio = document.createElement("audio");
-        audio.controls = true;
-        audio.autoplay = true;
-        audio.src = src;
-        audio.style.width = "100%";
-        audio.style.margin = "2px 0 6px";
-        log.appendChild(audio);
-        log.scrollTop = log.scrollHeight;
-        audio.play().catch(() => {});
+      let playerEl = null;
+      let playerSrc = "";
+
+      async function syncPlayer() {
+        try {
+          const res = await fetch("/api/media/state");
+          const state = await res.json();
+          if (!state.url) return;
+          if (!playerEl) {
+            playerEl = document.createElement("audio");
+            playerEl.controls = true;
+            playerEl.style.width = "100%";
+            playerEl.style.margin = "2px 0 6px";
+            log.appendChild(playerEl);
+          }
+          if (playerSrc !== state.url) {
+            playerSrc = state.url;
+            playerEl.src = state.url;
+            add("Ora in riproduzione: «" + state.title + "»", "nexus");
+          }
+          if (state.playing && playerEl.paused) playerEl.play().catch(() => {});
+          if (!state.playing && !playerEl.paused) playerEl.pause();
+          log.scrollTop = log.scrollHeight;
+        } catch (_) {}
       }
 
       async function pollVoice() {
@@ -245,6 +259,7 @@
       input.focus();
       pollVoice();
       setInterval(pollVoice, 3000);
+      setInterval(syncPlayer, 2000);
     </script>
   </body>
 </html>
