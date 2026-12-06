@@ -12,7 +12,7 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 "Nexus, nella TV apri Netflix"
 ```
 
-**Stato:** sviluppo iniziale. La v0.1 esiste: un piccolo server, la chat locale e i comandi a regole che aprono YouTube, Spotify e Netflix sulla macchina. Voce e controllo TV devono ancora arrivare.
+**Stato:** sviluppo iniziale — la tabella qui sotto è il piano, funzione per funzione. Lo scheletro iniziale (server, chat locale, comandi a regole) è già nel repo; tutto il resto deve ancora arrivare.
 
 ---
 
@@ -37,10 +37,10 @@ Tutto quello che segue è previsto per le prime release. Nulla è ancora impleme
 
 | Funzione | Descrizione | Stato |
 | --- | --- | --- |
-| Chat web locale | Interfaccia su `http://localhost:3000`, stesso agente del percorso vocale | ✅ v0.1 |
+| Chat web locale | Interfaccia su `http://localhost:3000`, stesso agente del percorso vocale | 🚧 prevista |
 | Wake word | Ascolta in locale la parola "Nexus", nessun audio inviato fuori | 🚧 prevista |
 | Speech to text / text to speech | Modelli locali, la conversazione non lascia il server | 🚧 prevista |
-| Intenzioni media | Apre YouTube / Spotify / Netflix e cerca un brano; il controllo reale della riproduzione arriva dopo | 🚧 parziale |
+| Intenzioni media | "apri Spotify e metti …", "apri YouTube", pausa/avanti/volume | 🚧 prevista |
 | Intenzioni TV | "nella TV apri Netflix" tramite cast o controllo Android TV | 🚧 prevista |
 | Richieste libere | Tutto ciò che non è un comando noto va al modello locale | 🚧 prevista |
 | Skill | Cartella di piccoli moduli, ognuno insegna all'agente una nuova azione | 🚧 prevista |
@@ -144,7 +144,7 @@ In arrivo: `voice/` (wake word, speech to text, text to speech) e `docs/` (guida
 
 ## Roadmap
 
-- **v0.1 — Scheletro. ✅** Server, file di config, chat web locale, comandi a regole.
+- **v0.1 — Scheletro.** Server, file di config, chat web locale, comandi a regole.
 - **v0.2 — Voce.** Wake word, speech to text, text to speech, risposte parlate.
 - **v0.3 — Azioni.** Skill per applicazioni, riproduzione media e TV.
 - **v0.4 — Estendibilità.** Formato delle skill documentato, skill di esempio, impostazioni nella web UI.

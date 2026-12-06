@@ -12,7 +12,7 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 "Nexus, on the TV, open Netflix"
 ```
 
-**Status:** early development. v0.1 exists: a small server, a local chat, and rule-based commands that open YouTube, Spotify and Netflix on the machine. Voice and TV control are still ahead.
+**Status:** early development — the table below is the plan, feature by feature. The first skeleton (server, local chat, rule-based commands) is already in the repo; everything else is still to come.
 
 ---
 
@@ -37,10 +37,10 @@ Everything below is planned for the first releases. Nothing is implemented yet.
 
 | Feature | Description | Status |
 | --- | --- | --- |
-| Local web chat | Chat UI served on `http://localhost:3000`, same agent as the voice path | ✅ v0.1 |
+| Local web chat | Chat UI served on `http://localhost:3000`, same agent as the voice path | 🚧 planned |
 | Wake word | Listens locally for "Nexus", no audio sent anywhere | 🚧 planned |
 | Speech to text / text to speech | Local models, so the conversation never leaves the server | 🚧 planned |
-| Media intents | Opens YouTube / Spotify / Netflix and searches a song; real playback control comes later | 🚧 partial |
+| Media intents | "open Spotify and play …", "open YouTube", pause/next/volume | 🚧 planned |
 | TV intents | "on the TV, open Netflix" via cast or Android TV control | 🚧 planned |
 | Free-form requests | Anything that is not a known command goes to the local LLM | 🚧 planned |
 | Skills | Folder of small modules, each one teaching the agent a new action | 🚧 planned |
@@ -144,7 +144,7 @@ Planned next: `voice/` (wake word, speech to text, text to speech) and `docs/` (
 
 ## Roadmap
 
-- **v0.1 — Skeleton. ✅** Server, config file, local web chat, rule-based commands.
+- **v0.1 — Skeleton.** Server, config file, local web chat, rule-based commands.
 - **v0.2 — Voice.** Wake word, speech to text, text to speech, spoken replies.
 - **v0.3 — Actions.** Skills for applications, media playback and the TV.
 - **v0.4 — Extensibility.** Skill format documented, example skills, settings in the web UI.
