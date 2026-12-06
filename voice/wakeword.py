@@ -1,8 +1,8 @@
 """Riconoscimento della wake word nel testo trascritto.
 
 I modelli vocali sbagliano spesso un nome inventato come "nexus": lo scrivono
-"nexos", "neksus", "nexsus". Qui si accettano le varianti vicine alla parola
-attesa invece di pretendere una corrispondenza esatta.
+"nexos", "neksus", "nexsus" e soprattutto "next". Qui si accettano le varianti
+vicine alla parola attesa invece di pretendere una corrispondenza esatta.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import re
 import unicodedata
 
 WAKE = "nexus"
-MAX_DISTANCE = 1
+MAX_DISTANCE = 2
 
 
 def normalize(text: str) -> str:
@@ -40,11 +40,13 @@ def distance(a: str, b: str) -> int:
 
 
 def is_wake_word(token: str, wake: str = WAKE) -> bool:
+    """Vero per la parola attesa e per come i modelli la trascrivono davvero."""
     token = normalize(token).strip()
-    if not token:
+    if not token or not 4 <= len(token) <= 8:
         return False
-    if token.startswith("nex") and distance(token, wake) <= MAX_DISTANCE:
-        return True
+    # Devono restare nel suono iniziale di "nexus": così "net" o "nextdoor" no.
+    if not token.startswith(wake[:3]):
+        return False
     return distance(token, wake) <= MAX_DISTANCE
 
 

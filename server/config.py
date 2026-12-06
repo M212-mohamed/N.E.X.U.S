@@ -23,9 +23,13 @@ class Config:
     wake_word: str = "nexus"
     stt_model: str = "tiny"
     stt_language: str = "it"
+    stt_prompt: str = ""
     silence_seconds: float = 1.2
     max_utterance_seconds: float = 12.0
     energy_threshold: float = 0.012
+    tts_enabled: bool = False
+    tts_voice: str = "it_IT-paola-medium"
+    tts_speed: float = 1.0
 
 
 def config_path() -> Path:
@@ -57,9 +61,13 @@ def load_config(path: Path | None = None) -> Config:
         wake_word=str(voice.get("wake_word", default.wake_word)),
         stt_model=str(voice.get("stt_model", default.stt_model)),
         stt_language=str(voice.get("stt_language", default.stt_language)),
+        stt_prompt=str(voice.get("stt_prompt", default.stt_prompt)),
         silence_seconds=float(voice.get("silence_seconds", default.silence_seconds)),
         max_utterance_seconds=float(
             voice.get("max_utterance_seconds", default.max_utterance_seconds)
         ),
         energy_threshold=float(voice.get("energy_threshold", default.energy_threshold)),
+        tts_enabled=bool(voice.get("tts_enabled", default.tts_enabled)),
+        tts_voice=str(voice.get("tts_voice", default.tts_voice)),
+        tts_speed=float(voice.get("tts_speed", default.tts_speed)),
     )

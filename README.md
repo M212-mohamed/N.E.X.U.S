@@ -39,7 +39,7 @@ Everything below is planned for the first releases. Nothing is implemented yet.
 | --- | --- | --- |
 | Local web chat | Chat UI served on `http://localhost:3000`, same agent as the voice path | ✅ v0.1 |
 | Wake word | Listens locally for "Nexus", no audio sent anywhere | ✅ v0.2 |
-| Speech to text / text to speech | Local models, so the conversation never leaves the server | 🚧 STT done, TTS next |
+| Speech to text / text to speech | Local models, so the conversation never leaves the server | ✅ STT + TTS |
 | Media intents | Opens YouTube / Spotify / Netflix and searches Spotify; playback, pause and volume still missing | 🚧 partial |
 | TV intents | "on the TV, open Netflix" via cast or Android TV control | 🚧 planned |
 | Free-form requests | Anything that is not a known command goes to the local LLM | 🚧 wired to Ollama, not run yet |
@@ -130,20 +130,27 @@ pip install -r requirements-voice.txt
 sudo apt install libportaudio2   # Debian, Ubuntu, Raspberry Pi OS
 ```
 
-Then enable it in `config/nexus.toml`:
+Download the Italian voice once (about 60 MB), then enable voice and speech in `config/nexus.toml`:
+
+```bash
+python -m voice.tts --download it_IT-paola-medium
+```
 
 ```toml
 [voice]
 enabled = true
 wake_word = "nexus"
 stt_model = "tiny"
+tts_enabled = true
+tts_voice = "it_IT-paola-medium"
 ```
 
-Restart the server and say **"Nexus, apri YouTube"**. The first start downloads the speech model (about 75 MB for `tiny`), after that everything is offline. The wake word is found in the transcript, so near misses like "nexos" or "neksus" work too — there is no custom model to train.
+Restart the server and say **"Nexus, apri YouTube"**: it opens the site and answers out loud. The first start also downloads the speech model (about 75 MB for `tiny`); after that everything is offline.
 
-- Reply is text for now: it appears in the chat and in `GET /api/voice`. Text to speech comes next.
-- `POST /api/voice/simulate` with `{"text": "Nexus, apri YouTube"}` exercises the same path without a microphone.
-- If there is no microphone, `/api/voice` reports the reason instead of failing silently; the rest of the server keeps working.
+- **Wake word.** The phrase is looked for in the transcript, so there is no model to train. Whisper tends to write "Nexus" as "Next": the transcriber is primed with example commands and the matcher accepts the usual misspellings ("nexos", "neksus", "next"). With that prompt, `tiny` already gets "Nexus, apri YouTube" right.
+- **Accuracy vs CPU.** `tiny` is the fastest; `base` and `small` are more accurate and heavier. Change `stt_model` if the microphone mishears you.
+- **Browser playback.** The 🔊 button in the chat speaks replies in the browser through `POST /api/voice/say` — handy when the mini server has no speakers.
+- **Without a microphone.** `POST /api/voice/simulate` with `{"text": "Nexus, apri YouTube"}` exercises the same path, and `/api/voice` reports why the microphone is unavailable instead of failing silently.
 
 A step-by-step tutorial written for people starting from zero is part of the goal of this project.
 
@@ -162,6 +169,7 @@ nexus/
 │   ├── wakeword.py      finds "nexus" (and near misses) in the transcript
 │   ├── listener.py      microphone loop: speech, silence, agent
 │   ├── stt.py           local speech to text (faster-whisper)
+│   ├── tts.py           local speech output (Piper)
 │   └── pipeline.py      wake word → agent, shared with the API
 ├── web/
 │   └── index.html       local chat interface, no build step

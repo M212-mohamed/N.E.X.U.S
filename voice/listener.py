@@ -8,6 +8,7 @@ from datetime import datetime
 
 from server.config import Config
 from . import audio, pipeline
+from .tts import Speaker
 
 
 class VoiceListener(threading.Thread):
@@ -18,11 +19,15 @@ class VoiceListener(threading.Thread):
         self._stop_event = threading.Event()
         self._lock = threading.Lock()
         self._transcriber = None
+        self._speaker = Speaker(config.tts_voice, config.tts_speed) if config.tts_enabled else None
         self._status: dict[str, object] = {
             "state": "starting",
             "engine": "faster-whisper",
             "model": config.stt_model,
             "wake_word": config.wake_word,
+            "tts": bool(config.tts_enabled),
+            "tts_voice": config.tts_voice,
+            "tts_error": "",
             "last_heard": "",
             "last_reply": "",
             "last_wake_at": "",
@@ -51,9 +56,13 @@ class VoiceListener(threading.Thread):
             return
 
         try:
-            from .stt import Transcriber
+            from .stt import Transcriber, default_prompt
 
-            self._transcriber = Transcriber(self.config.stt_model, self.config.stt_language)
+            self._transcriber = Transcriber(
+                self.config.stt_model,
+                self.config.stt_language,
+                self.config.stt_prompt or default_prompt(self.config.wake_word),
+            )
         except Exception as exc:
             self._update(state="error", error=f"modello vocale non caricato: {exc}")
             return
@@ -115,3 +124,8 @@ class VoiceListener(threading.Thread):
             last_reply=result["reply"],
             last_wake_at=datetime.now().isoformat(timespec="seconds"),
         )
+
+        if self._speaker is not None and result["reply"]:
+            self._update(state="speaking")
+            problem = self._speaker.speak(str(result["reply"]))
+            self._update(state="listening", tts_error=problem or "")

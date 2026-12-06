@@ -36,6 +36,15 @@
       header { display: flex; align-items: baseline; gap: 10px; }
       h1 { font-size: 20px; margin: 0; letter-spacing: 0.16em; }
       header span { color: var(--muted); font-size: 12px; }
+      .sound {
+        margin-left: auto;
+        background: transparent;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 4px 9px;
+        font-size: 13px;
+        cursor: pointer;
+      }
       #log {
         flex: 1;
         overflow-y: auto;
@@ -89,6 +98,7 @@
         <h1>N.E.X.U.S</h1>
         <span>v0.1 · mini server</span>
         <span id="voice" title="">voce: spenta</span>
+        <button id="sound" type="button" class="sound" title="Ripeti ad alta voce le risposte">🔇</button>
       </header>
 
       <div id="log">
@@ -127,7 +137,33 @@
         error: "errore",
       };
       const voiceLabel = document.getElementById("voice");
+      const soundBtn = document.getElementById("sound");
       let lastWake = "";
+      let speakOn = false;
+
+      soundBtn.addEventListener("click", () => {
+        speakOn = !speakOn;
+        soundBtn.textContent = speakOn ? "🔊" : "🔇";
+        soundBtn.title = speakOn ? "Risposte parlate: attive" : "Ripeti ad alta voce le risposte";
+      });
+
+      async function say(text) {
+        if (!speakOn) return;
+        try {
+          const res = await fetch("/api/voice/say", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text }),
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const url = URL.createObjectURL(await res.blob());
+          const audio = new Audio(url);
+          audio.onended = () => URL.revokeObjectURL(url);
+          await audio.play();
+        } catch (err) {
+          soundBtn.title = "Audio non disponibile: " + err.message;
+        }
+      }
 
       function add(text, cls, meta) {
         if (hint) hint.remove();
@@ -156,6 +192,7 @@
           if (!res.ok) throw new Error("HTTP " + res.status);
           const data = await res.json();
           add(data.reply, "nexus", labels[data.source] || data.source);
+          say(data.reply);
         } catch (err) {
           add("Errore di comunicazione con il server: " + err.message, "nexus");
         } finally {

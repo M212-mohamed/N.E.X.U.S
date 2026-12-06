@@ -1,5 +1,6 @@
 # Extra opzionali per la voce. Servono anche le librerie di sistema:
 #   Debian/Ubuntu: sudo apt install libportaudio2
 faster-whisper>=1.0,<2.0
+piper-tts>=1.9,<2.0
 sounddevice>=0.4.6,<1.0
 numpy>=1.26,<3.0

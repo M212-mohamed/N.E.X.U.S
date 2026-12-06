@@ -5,8 +5,8 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -14,11 +14,13 @@ from . import skills
 from .agent import Agent
 from .config import load_config
 from voice import pipeline
+from voice.tts import Speaker, TtsUnavailable
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 config = load_config()
 agent = Agent(config)
+speaker = Speaker(config.tts_voice, config.tts_speed)
 
 
 @asynccontextmanager
@@ -89,6 +91,9 @@ def voice_status() -> dict[str, object]:
             "state": "disabled" if not config.voice_enabled else "stopped",
             "wake_word": config.wake_word,
             "model": config.stt_model,
+            "tts": config.tts_enabled,
+            "tts_voice": config.tts_voice,
+            "tts_error": "",
             "last_heard": "",
             "last_reply": "",
             "last_wake_at": "",
@@ -101,6 +106,22 @@ def voice_status() -> dict[str, object]:
 async def voice_simulate(body: VoiceIn) -> dict[str, object]:
     """Prova il percorso voce senza microfono, passando il testo trascritto."""
     return await pipeline.handle(agent, body.text, config.wake_word)
+
+
+@app.post("/api/voice/say")
+def voice_say(body: VoiceIn) -> Response:
+    """Restituisce la frase come WAV: il browser la può riprodurre."""
+    try:
+        audio = speaker.wav_bytes(body.text)
+    except TtsUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"errore di sintesi: {exc}") from exc
+    return Response(
+        content=audio,
+        media_type="audio/wav",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.post("/api/reset")
