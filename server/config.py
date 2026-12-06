@@ -37,6 +37,8 @@ class Config:
     media_enabled: bool = True
     media_cookies: str = ""
     media_max_seconds: int = 900
+    remote_name: str = "pc2"
+    remote_token: str = ""
 
 
 def config_path() -> Path:
@@ -59,6 +61,7 @@ def load_config(path: Path | None = None) -> Config:
     voice = data.get("voice", {})
     tv = data.get("tv", {})
     media = data.get("media", {})
+    remote = data.get("remote", {})
     default = Config()
     return Config(
         host=str(server.get("host", default.host)),
@@ -86,4 +89,6 @@ def load_config(path: Path | None = None) -> Config:
         media_enabled=bool(media.get("enabled", default.media_enabled)),
         media_cookies=str(media.get("cookies_file", default.media_cookies)),
         media_max_seconds=int(media.get("max_seconds", default.media_max_seconds)),
+        remote_name=str(remote.get("name", default.remote_name)),
+        remote_token=str(remote.get("token", default.remote_token)),
     )

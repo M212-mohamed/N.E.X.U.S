@@ -42,6 +42,7 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 | `pausa` / `riprendi` / `avanti` / `stop` | Controls the music player; with nothing playing, the TV |
 | `alza il volume` / `muto` | TV volume |
 | `accendi la TV` / `spegni la TV` | Wake-on-LAN and standby |
+| `apri YouTube sul secondo pc` | Queues the command; the client on that PC opens it |
 | anything else | The local model replies, or calls a skill if one fits |
 
 ## Features
@@ -197,6 +198,50 @@ The first request for a track downloads it (a few seconds, a few MB) into `.cach
 
 While a track is playing the agent understands **`pausa`, `riprendi`, `avanti`, `indietro`, `stop`**: the commands change the player state on the server (`/api/media/state`, `/api/media/control`) and the page follows it every two seconds. When nothing is playing, the same words go to the TV if one is configured.
 
+### Second computer (optional)
+
+The server cannot open a window on another machine, so there is a small client — standard library only, the same file on Linux, Windows and macOS:
+
+```bash
+python client/nexus_client.py --server http://192.168.1.50:3000 --device pc2
+```
+
+That PC checks the server every two seconds and opens what you ask there:
+
+- `Nexus, apri YouTube sul secondo pc`
+- `apri netflix sul pc`
+- `metti Ice Cube sul secondo pc` — downloads on the server, plays on that PC
+
+In `config/nexus.toml` set the name and, if you want, a token:
+
+```toml
+[remote]
+name = "pc2"
+token = ""   # if set, the client must pass --token
+```
+
+Start it automatically at login:
+
+**Linux** — `~/.config/systemd/user/nexus-client.service`:
+
+```ini
+[Unit]
+Description=N.E.X.U.S client
+[Service]
+ExecStart=/usr/bin/python3 %h/nexus_client.py --server http://192.168.1.50:3000 --device pc2
+Restart=always
+[Install]
+WantedBy=default.target
+```
+
+`systemctl --user enable --now nexus-client`
+
+**macOS** — `~/Library/LaunchAgents/com.nexus.client.plist`, with `ProgramArguments` pointing at python3 and the script, then `launchctl load -w ~/Library/LaunchAgents/com.nexus.client.plist`.
+
+**Windows** — put a shortcut to `pythonw.exe C:\nexus\nexus_client.py --server http://192.168.1.50:3000 --device pc2` in `shell:startup`, or create a Task Scheduler job "At log on".
+
+The client needs Python 3.9+ and the server reachable on the LAN (port 3000).
+
 ## Project structure
 
 ```
@@ -205,6 +250,7 @@ nexus/
 │   ├── main.py          HTTP API, chat and voice routes
 │   ├── agent.py         intent router, tool calling, model client
 │   ├── playback.py      audio search/download, cache, /api/media/audio
+│   ├── remote.py        per-device command queues
 │   ├── config.py        TOML config loading
 │   └── skills/          one module per ability: media, tv (LG webOS)
 ├── voice/
@@ -213,6 +259,8 @@ nexus/
 │   ├── stt.py           local speech to text (faster-whisper)
 │   ├── tts.py           local speech output (Piper)
 │   └── pipeline.py      wake word → agent, shared with the API
+├── client/
+│   └── nexus_client.py  runs on the second PC (Linux, Windows, macOS)
 ├── web/
 │   └── index.html       local chat interface, no build step
 ├── config/

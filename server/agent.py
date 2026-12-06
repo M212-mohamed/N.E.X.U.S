@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from . import playback, skills
+from . import playback, remote, skills
 from .config import Config
 from .skills.tv import TvUnavailable
 
@@ -45,6 +45,11 @@ VOLUME_DOWN = re.compile(
 MUTE = re.compile(r"^(?:muto|silenzio|muta)$", re.IGNORECASE)
 UNMUTE = re.compile(r"^(?:togli il muto|smuta)$", re.IGNORECASE)
 TRAILING_PREP = re.compile(r"\s+(?:su|sul|sulla|sullo|in|nella|nel|alla|della)\s*$", re.IGNORECASE)
+REMOTE_WORDS = re.compile(
+    r"\b(?:sul|sullo|sulla|al|nel|nella)\s+(?:secondo\s+pc|altro\s+pc|pc|computer|portatile|laptop)\b"
+    r"|\b(?:secondo|altro)\s+pc\b",
+    re.IGNORECASE,
+)
 LEADING_PREP = re.compile(
     r"^(?:(?:nella|nello|sulla|sullo|sul|nel|in|alla|della|la|il)\s+)+", re.IGNORECASE
 )
@@ -147,6 +152,58 @@ class Agent:
         except Exception as exc:
             return Reply(f"Problema con la TV: {exc}", "rules")
 
+    def _mentions_remote(self, command: str) -> bool:
+        if self.config.remote_name and re.search(
+            rf"\b{re.escape(self.config.remote_name)}\b", command, re.IGNORECASE
+        ):
+            return True
+        return bool(REMOTE_WORDS.search(command))
+
+    def _without_remote(self, command: str) -> str:
+        cleaned = REMOTE_WORDS.sub(" ", command)
+        if self.config.remote_name:
+            cleaned = re.sub(
+                rf"\b{re.escape(self.config.remote_name)}\b", " ", cleaned, flags=re.IGNORECASE
+            )
+        return re.sub(r"\s+", " ", cleaned).strip()
+
+    async def _remote_command(self, command: str) -> Reply | None:
+        """Comandi destinati al secondo computer, eseguiti dal suo client."""
+        if not self._mentions_remote(command):
+            return None
+        device = self.config.remote_name
+        cleaned = _without_trailing_prep(self._without_remote(command))
+
+        match = OPEN.match(cleaned)
+        if match:
+            site = match.group("site").lower()
+            if site in skills.media.SITES:
+                label = skills.media.LABELS.get(site, site)
+                queued = remote.push(device, "open_url", skills.media.SITES[site])
+                return Reply(
+                    f"Mandato {label} a {device} ({queued['queued']} in coda): si apre lì.",
+                    "rules",
+                    "remote_open",
+                )
+
+        match = PLAY_SPOTIFY.match(cleaned) or PLAY.match(cleaned)
+        if match:
+            query = FILLER.sub("", match.group("query")).strip() or match.group("query")
+            try:
+                track = await playback.prepare(
+                    query, self.config.media_cookies, self.config.media_max_seconds
+                )
+            except playback.PlaybackUnavailable as exc:
+                return Reply(str(exc), "rules")
+            queued = remote.push(device, "open_url", str(track["url"]))
+            return Reply(
+                f"«{track['title']}» pronto: lo apro su {device} ({queued['queued']} in coda).",
+                "rules",
+                "remote_play",
+            )
+
+        return None
+
     async def _player_control(self, command: str) -> Reply | None:
         """Comandi per il player del browser, se c'è della musica in coda."""
         if not playback.active():
@@ -218,6 +275,10 @@ class Agent:
             app = APP_ON_TV.match(cleaned)
             if app:
                 return await self._tv("tv_launch", {"app": app.group("app").strip()})
+
+        reply = await self._remote_command(command)
+        if reply is not None:
+            return reply
 
         reply = await self._player_control(cleaned)
         if reply is not None:

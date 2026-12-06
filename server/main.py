@@ -5,12 +5,12 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import playback, skills
+from . import playback, remote, skills
 from .agent import Agent
 from .config import load_config
 from voice import pipeline
@@ -55,6 +55,25 @@ class MediaControlIn(BaseModel):
     action: str = Field(pattern="^(play|pause|resume|next|previous|stop)$")
 
 
+class RemotePushIn(BaseModel):
+    device: str = Field(min_length=1, max_length=64)
+    action: str = Field(pattern="^(open_url|notify)$")
+    url: str = ""
+    text: str = ""
+
+
+class RemoteAckIn(BaseModel):
+    device: str = Field(min_length=1, max_length=64)
+    id: str = Field(min_length=1, max_length=64)
+    ok: bool = True
+    error: str = ""
+
+
+def _remote_token(token: str | None) -> None:
+    if config.remote_token and token != config.remote_token:
+        raise HTTPException(status_code=401, detail="token mancante o errato")
+
+
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
     return FileResponse(WEB_DIR / "index.html")
@@ -89,6 +108,42 @@ async def chat(body: ChatIn) -> dict[str, str | None]:
         "skill": reply.skill,
         "audio": reply.audio,
     }
+
+
+@app.post("/api/remote/push")
+def remote_push(
+    body: RemotePushIn, x_nexus_token: str | None = Header(default=None)
+) -> dict[str, object]:
+    _remote_token(x_nexus_token)
+    return remote.push(body.device, body.action, body.url, body.text)
+
+
+@app.get("/api/remote/next", response_model=None)
+def remote_next(
+    device: str, x_nexus_token: str | None = Header(default=None)
+) -> dict[str, object] | Response:
+    _remote_token(x_nexus_token)
+    item = remote.next_for(device)
+    if item is None:
+        return Response(status_code=204)
+    return item
+
+
+@app.post("/api/remote/ack")
+def remote_ack(
+    body: RemoteAckIn, x_nexus_token: str | None = Header(default=None)
+) -> dict[str, str]:
+    _remote_token(x_nexus_token)
+    remote.acknowledge(body.device, body.id, body.ok, body.error)
+    return {"status": "ok"}
+
+
+@app.get("/api/remote/status")
+def remote_status(
+    device: str, x_nexus_token: str | None = Header(default=None)
+) -> dict[str, object]:
+    _remote_token(x_nexus_token)
+    return remote.status(device)
 
 
 @app.get("/api/media/state")

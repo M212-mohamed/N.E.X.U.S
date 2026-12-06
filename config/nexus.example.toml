@@ -38,6 +38,12 @@ tts_voice = "it_IT-paola-medium"
 # 1.0 = velocità normale, 0.9 più lento, 1.1 più veloce.
 tts_speed = 1.0
 
+[remote]
+# Nome del secondo computer, quello che esegue client/nexus_client.py.
+name = "pc2"
+# Se lo imposti, il client deve mandare lo stesso valore (--token).
+token = ""
+
 [media]
 # "metti Ice Cube" scarica l'audio sul server e lo riproduce nella chat.
 # Serve: pip install -r requirements-media.txt
