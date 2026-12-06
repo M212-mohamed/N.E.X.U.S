@@ -119,7 +119,33 @@ ollama pull llama3.2
 ollama serve
 ```
 
-Modello e resto della configurazione stanno in `config/nexus.toml`. Un tutorial passo passo pensato per chi parte da zero è parte dell'obiettivo del progetto: arriva insieme alla release vocale.
+Modello e resto della configurazione stanno in `config/nexus.toml`.
+
+### Voce (opzionale, sperimentale)
+
+Il microfono è sul mini server, non nel browser. La voce richiede gli extra opzionali e la libreria audio di sistema:
+
+```bash
+pip install -r requirements-voice.txt
+sudo apt install libportaudio2   # Debian, Ubuntu, Raspberry Pi OS
+```
+
+Poi attivala in `config/nexus.toml`:
+
+```toml
+[voice]
+enabled = true
+wake_word = "nexus"
+stt_model = "tiny"
+```
+
+Riavvia il server e di' **«Nexus, apri Spotify e metti Ice Cube»**. Al primo avvio scarica il modello vocale (circa 75 MB per `tiny`), poi tutto funziona offline. La wake word viene cercata nella trascrizione, quindi vanno bene anche gli errori tipo «nexos» o «neksus»: non c'è nessun modello da addestrare.
+
+- Per ora la risposta è testo: compare nella chat e in `GET /api/voice`. Il text to speech è il passo successivo.
+- `POST /api/voice/simulate` con `{"text": "Nexus, apri YouTube"}` prova lo stesso percorso senza microfono.
+- Se il microfono manca, `/api/voice` riporta il motivo invece di fallire in silenzio; il resto del server continua a funzionare.
+
+Un tutorial passo passo pensato per chi parte da zero è parte dell'obiettivo del progetto.
 
 ## Struttura del progetto
 
@@ -132,14 +158,20 @@ nexus/
 │   ├── agent.py         router delle intenzioni + client del modello
 │   ├── config.py        caricamento della configurazione
 │   └── skills/          un modulo per capacità (media, …)
+├── voice/
+│   ├── wakeword.py      trova «nexus» (e le varianti) nella trascrizione
+│   ├── listener.py      ciclo del microfono: parlato, silenzio, agente
+│   ├── stt.py           speech to text locale (faster-whisper)
+│   └── pipeline.py      wake word → agente, condiviso con l'API
 ├── web/
 │   └── index.html       interfaccia chat locale, senza build
 ├── config/
 │   └── nexus.example.toml
 ├── requirements.txt
+├── requirements-voice.txt
 └── README.md
 
-In arrivo: `voice/` (wake word, speech to text, text to speech) e `docs/` (guida e tutorial).
+In arrivo: text to speech e `docs/` (guida e tutorial).
 ```
 
 ## Roadmap

@@ -12,3 +12,19 @@ base_url = "http://localhost:11434"
 model = "llama3.2"
 # Lingua delle risposte.
 language = "it"
+
+[voice]
+# Microfono del mini server. Serve prima: pip install -r requirements-voice.txt
+# (su Debian/Ubuntu anche: sudo apt install libportaudio2)
+enabled = false
+# Parola che sveglia l'agente: "nexus apri YouTube".
+wake_word = "nexus"
+# Modello di trascrizione: tiny (veloce) / base / small (più preciso).
+stt_model = "tiny"
+stt_language = "it"
+# Secondi di silenzio che chiudono la frase.
+silence_seconds = 1.2
+# Tetto massimo per una singola frase, in secondi.
+max_utterance_seconds = 12.0
+# Soglia di volume (RMS 0..1): alzala se il microfono sente rumore di fondo.
+energy_threshold = 0.012

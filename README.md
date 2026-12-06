@@ -119,7 +119,33 @@ ollama pull llama3.2
 ollama serve
 ```
 
-The model and the rest of the setup live in `config/nexus.toml`. A step-by-step tutorial written for people starting from zero is part of the goal of this project; it arrives together with the voice release.
+The model and the rest of the setup live in `config/nexus.toml`.
+
+### Voice (optional, experimental)
+
+The microphone is on the mini server, not in the browser. Voice needs the optional extras plus the system audio library:
+
+```bash
+pip install -r requirements-voice.txt
+sudo apt install libportaudio2   # Debian, Ubuntu, Raspberry Pi OS
+```
+
+Then enable it in `config/nexus.toml`:
+
+```toml
+[voice]
+enabled = true
+wake_word = "nexus"
+stt_model = "tiny"
+```
+
+Restart the server and say **"Nexus, apri YouTube"**. The first start downloads the speech model (about 75 MB for `tiny`), after that everything is offline. The wake word is found in the transcript, so near misses like "nexos" or "neksus" work too — there is no custom model to train.
+
+- Reply is text for now: it appears in the chat and in `GET /api/voice`. Text to speech comes next.
+- `POST /api/voice/simulate` with `{"text": "Nexus, apri YouTube"}` exercises the same path without a microphone.
+- If there is no microphone, `/api/voice` reports the reason instead of failing silently; the rest of the server keeps working.
+
+A step-by-step tutorial written for people starting from zero is part of the goal of this project.
 
 ## Project structure
 
@@ -132,14 +158,20 @@ nexus/
 │   ├── agent.py         intent router + local model client
 │   ├── config.py        config loading
 │   └── skills/          one module per ability (media, …)
+├── voice/
+│   ├── wakeword.py      finds "nexus" (and near misses) in the transcript
+│   ├── listener.py      microphone loop: speech, silence, agent
+│   ├── stt.py           local speech to text (faster-whisper)
+│   └── pipeline.py      wake word → agent, shared with the API
 ├── web/
 │   └── index.html       local chat interface, no build step
 ├── config/
 │   └── nexus.example.toml
 ├── requirements.txt
+├── requirements-voice.txt
 └── README.it.md
 
-Planned next: `voice/` (wake word, speech to text, text to speech) and `docs/` (setup guide and tutorial).
+Planned next: text to speech and `docs/` (setup guide and tutorial).
 ```
 
 ## Roadmap

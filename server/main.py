@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -12,18 +13,40 @@ from pydantic import BaseModel, Field
 from . import skills
 from .agent import Agent
 from .config import load_config
+from voice import pipeline
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 config = load_config()
 agent = Agent(config)
 
-app = FastAPI(title="N.E.X.U.S", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    listener = None
+    if config.voice_enabled:
+        from voice.listener import VoiceListener
+
+        listener = VoiceListener(agent, config)
+        listener.start()
+    app.state.listener = listener
+    try:
+        yield
+    finally:
+        if listener is not None:
+            listener.stop()
+
+
+app = FastAPI(title="N.E.X.U.S", version="0.1.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
 
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
+
+
+class VoiceIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
 
 
 @app.get("/", include_in_schema=False)
@@ -55,6 +78,29 @@ def list_skills() -> dict[str, list[dict[str, str]]]:
 async def chat(body: ChatIn) -> dict[str, str | None]:
     reply = await agent.chat(body.message)
     return {"reply": reply.text, "source": reply.source, "skill": reply.skill}
+
+
+@app.get("/api/voice")
+def voice_status() -> dict[str, object]:
+    listener = getattr(app.state, "listener", None)
+    if listener is None:
+        return {
+            "enabled": config.voice_enabled,
+            "state": "disabled" if not config.voice_enabled else "stopped",
+            "wake_word": config.wake_word,
+            "model": config.stt_model,
+            "last_heard": "",
+            "last_reply": "",
+            "last_wake_at": "",
+            "error": "",
+        }
+    return {"enabled": True, **listener.status()}
+
+
+@app.post("/api/voice/simulate")
+async def voice_simulate(body: VoiceIn) -> dict[str, object]:
+    """Prova il percorso voce senza microfono, passando il testo trascritto."""
+    return await pipeline.handle(agent, body.text, config.wake_word)
 
 
 @app.post("/api/reset")

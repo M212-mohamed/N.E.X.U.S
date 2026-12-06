@@ -88,6 +88,7 @@
       <header>
         <h1>N.E.X.U.S</h1>
         <span>v0.1 · mini server</span>
+        <span id="voice" title="">voce: spenta</span>
       </header>
 
       <div id="log">
@@ -117,6 +118,16 @@
       const hint = document.getElementById("hint");
 
       const labels = { rules: "regole", model: "modello locale", offline: "modello non raggiungibile" };
+      const voiceLabels = {
+        disabled: "spenta",
+        starting: "avvio…",
+        listening: "in ascolto",
+        thinking: "ha sentito",
+        stopped: "ferma",
+        error: "errore",
+      };
+      const voiceLabel = document.getElementById("voice");
+      let lastWake = "";
 
       function add(text, cls, meta) {
         if (hint) hint.remove();
@@ -153,6 +164,22 @@
         }
       }
 
+      async function pollVoice() {
+        try {
+          const res = await fetch("/api/voice");
+          const data = await res.json();
+          voiceLabel.textContent = "voce: " + (voiceLabels[data.state] || data.state);
+          voiceLabel.title = data.error || (data.wake_word ? "wake word: " + data.wake_word : "");
+          if (data.last_heard && data.last_wake_at && data.last_wake_at !== lastWake) {
+            lastWake = data.last_wake_at;
+            add(data.last_heard, "me");
+            add(data.last_reply, "nexus", "voce");
+          }
+        } catch (_) {
+          voiceLabel.textContent = "voce: offline";
+        }
+      }
+
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         const message = input.value.trim();
@@ -166,6 +193,8 @@
       });
 
       input.focus();
+      pollVoice();
+      setInterval(pollVoice, 3000);
     </script>
   </body>
 </html>

@@ -19,6 +19,13 @@ class Config:
     llm_base_url: str = "http://localhost:11434"
     llm_model: str = "llama3.2"
     language: str = "it"
+    voice_enabled: bool = False
+    wake_word: str = "nexus"
+    stt_model: str = "tiny"
+    stt_language: str = "it"
+    silence_seconds: float = 1.2
+    max_utterance_seconds: float = 12.0
+    energy_threshold: float = 0.012
 
 
 def config_path() -> Path:
@@ -38,6 +45,7 @@ def load_config(path: Path | None = None) -> Config:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     server = data.get("server", {})
     llm = data.get("llm", {})
+    voice = data.get("voice", {})
     default = Config()
     return Config(
         host=str(server.get("host", default.host)),
@@ -45,4 +53,13 @@ def load_config(path: Path | None = None) -> Config:
         llm_base_url=str(llm.get("base_url", default.llm_base_url)).rstrip("/"),
         llm_model=str(llm.get("model", default.llm_model)),
         language=str(llm.get("language", default.language)),
+        voice_enabled=bool(voice.get("enabled", default.voice_enabled)),
+        wake_word=str(voice.get("wake_word", default.wake_word)),
+        stt_model=str(voice.get("stt_model", default.stt_model)),
+        stt_language=str(voice.get("stt_language", default.stt_language)),
+        silence_seconds=float(voice.get("silence_seconds", default.silence_seconds)),
+        max_utterance_seconds=float(
+            voice.get("max_utterance_seconds", default.max_utterance_seconds)
+        ),
+        energy_threshold=float(voice.get("energy_threshold", default.energy_threshold)),
     )
