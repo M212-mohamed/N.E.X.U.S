@@ -59,7 +59,7 @@ class LgTv:
     def _needs_config(self) -> str:
         return (
             "La TV non è configurata: metti host e client_key in config/nexus.toml "
-            "sotto [tv]. Per ottenerli: python -m server.skills.tv pair <ip-della-tv>"
+            "sotto [tv]. Per ottenerli: python -m server.tvctl pair <ip-della-tv>"
         )
 
     async def _open(self):
