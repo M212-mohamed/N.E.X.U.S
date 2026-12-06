@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 import webbrowser
 from typing import Any
@@ -14,9 +15,43 @@ SITES = {
     "youtube": "https://www.youtube.com",
     "spotify": "https://open.spotify.com",
     "netflix": "https://www.netflix.com",
+    "wikipedia": "https://it.wikipedia.org",
+    "github": "https://github.com",
+    "gmail": "https://mail.google.com",
+    "google": "https://www.google.com",
+    "twitch": "https://www.twitch.tv",
+    "raiplay": "https://www.raiplay.it",
+    "instagram": "https://www.instagram.com",
+    "amazon": "https://www.amazon.it",
+    "whatsapp": "https://web.whatsapp.com",
 }
 
-LABELS = {"youtube": "YouTube", "spotify": "Spotify", "netflix": "Netflix"}
+LABELS = {
+    "youtube": "YouTube",
+    "spotify": "Spotify",
+    "netflix": "Netflix",
+    "wikipedia": "Wikipedia",
+    "github": "GitHub",
+    "gmail": "Gmail",
+    "google": "Google",
+    "twitch": "Twitch",
+    "raiplay": "RaiPlay",
+    "instagram": "Instagram",
+    "amazon": "Amazon",
+    "whatsapp": "WhatsApp Web",
+}
+
+DOMAIN = re.compile(r"^(?P<host>[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,})$", re.IGNORECASE)
+
+
+def resolve_site(name: str) -> tuple[str, str] | None:
+    """Traduce un nome noto o un dominio in (etichetta, URL). None se non lo conosce."""
+    key = name.strip().lower().rstrip(".")
+    if key in SITES:
+        return LABELS.get(key, key.title()), SITES[key]
+    if DOMAIN.match(key):
+        return key, f"https://{key}"
+    return None
 
 
 def browser_available() -> bool:
@@ -38,8 +73,10 @@ def _open(url: str) -> bool:
 
 def _run_open_site(args: dict[str, Any]) -> str:
     site = str(args["site"]).lower()
-    label = LABELS.get(site, site)
-    url = SITES[site]
+    resolved = resolve_site(site)
+    if resolved is None:
+        return f"Non conosco «{site}»: usa youtube, netflix, spotify o un dominio come wikipedia.org."
+    label, url = resolved
     if _open(url):
         return f"Ho aperto {label} nel browser del server."
     return f"Il server non ha un browser: {label} → {url}"
@@ -53,15 +90,17 @@ def _run_spotify_search(args: dict[str, Any]) -> str:
 
 open_site = Skill(
     name="open_site",
-    description="Apre un sito conosciuto (youtube, spotify, netflix) nel browser del server.",
+    description=(
+        "Apre un sito nel browser del server: un nome noto (youtube, netflix, spotify, "
+        "wikipedia, github, ...) oppure un dominio come wikipedia.org."
+    ),
     run=_run_open_site,
     parameters={
         "type": "object",
         "properties": {
             "site": {
                 "type": "string",
-                "enum": sorted(SITES),
-                "description": "Sito da aprire",
+                "description": "Nome del sito (youtube) oppure dominio (wikipedia.org)",
             }
         },
         "required": ["site"],

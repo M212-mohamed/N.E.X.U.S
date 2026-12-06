@@ -35,6 +35,7 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 | --- | --- |
 | `Nexus, apri YouTube` | Apre l'app YouTube sulla TV se configurata, altrimenti risponde con il link |
 | `apri Netflix` / `apri Spotify` | Idem: app sulla TV, oppure URL su un server headless |
+| `apri wikipedia.org` | Apre un sito qualsiasi: sul secondo PC, o il link se il server è headless |
 | `apri Spotify e metti Ice Cube` | Scarica il brano sul server e lo riproduce nella chat |
 | `metti qualcosa dei Pink Floyd` | Toglie il «qualcosa dei», trova «Pink Floyd» e lo riproduce |
 | `cercami i Pink Floyd` | Con un modello con tool: chiama da solo la skill di playback |

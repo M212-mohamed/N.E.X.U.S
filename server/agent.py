@@ -15,7 +15,7 @@ from .config import Config
 from .skills.tv import TvUnavailable
 
 WAKE = re.compile(r"^\s*(?:hey\s+|ok\s+)?n\.?e\.?x\.?u\.?s\b[\s,!:.]*", re.IGNORECASE)
-OPEN = re.compile(r"^(?:apri|aprimi|open)\s+(?P<site>[\wàèéìòù]+)\s*$", re.IGNORECASE)
+OPEN = re.compile(r"^(?:apri|aprimi|open)\s+(?P<site>[\wàèéìòù.]+)\s*$", re.IGNORECASE)
 PLAY_SPOTIFY = re.compile(
     r"^(?:apri|open)\s+spotify\s+e\s+(?:metti(?:\s+su)?|riproduci|play)\s+(?P<query>.+)$",
     re.IGNORECASE,
@@ -79,8 +79,7 @@ SYSTEM_PROMPT = (
 
 OFFLINE = (
     "Il modello locale non risponde: avvia Ollama (`ollama serve`) "
-    "e assicurati che il modello «{model}» sia scaricato e supporti i tool "
-    "(per esempio `ollama pull qwen3.8:27b`). "
+    "e scarica il modello con `ollama pull {model}`. "
     "Nel frattempo funzionano i comandi rapidi, per esempio «apri YouTube»."
 )
 
@@ -176,10 +175,10 @@ class Agent:
 
         match = OPEN.match(cleaned)
         if match:
-            site = match.group("site").lower()
-            if site in skills.media.SITES:
-                label = skills.media.LABELS.get(site, site)
-                queued = remote.push(device, "open_url", skills.media.SITES[site])
+            resolved = skills.media.resolve_site(match.group("site"))
+            if resolved is not None:
+                label, url = resolved
+                queued = remote.push(device, "open_url", url)
                 return Reply(
                     f"Mandato {label} a {device} ({queued['queued']} in coda): si apre lì.",
                     "rules",
@@ -245,11 +244,17 @@ class Agent:
         return None
 
     async def _open_site(self, site: str) -> Reply:
-        label = skills.media.LABELS.get(site, site)
-        url = skills.media.SITES[site]
+        resolved = skills.media.resolve_site(site)
+        if resolved is None:
+            return Reply(
+                f"Non conosco «{site}»: dimmi un dominio, per esempio «apri wikipedia.org».",
+                "rules",
+            )
+        label, url = resolved
         if skills.media.browser_available():
             return Reply(await self._call("open_site", {"site": site}), "rules", "open_site")
-        if self.config.tv_host:
+        # La TV apre le sue app, non i siti: vale solo per i nomi noti.
+        if self.config.tv_host and site in skills.media.SITES:
             return await self._tv("tv_launch", {"app": label})
         return Reply(
             f"Il mini server è headless, quindi non ha un browser da aprire. "
@@ -292,7 +297,7 @@ class Agent:
         match = OPEN.match(cleaned)
         if match:
             site = match.group("site").lower()
-            if site in skills.media.SITES:
+            if skills.media.resolve_site(site) is not None:
                 return await self._open_site(site)
             return None
 
