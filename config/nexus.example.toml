@@ -9,7 +9,16 @@ port = 3000
 [llm]
 # Modello locale servito da Ollama (https://ollama.com).
 base_url = "http://localhost:11434"
-model = "llama3.2"
+# Qwen 27B: il download è ~18 GB e servono ~24 GB di RAM (meglio 32).
+# Senza GPU e con poca RAM usa un modello più piccolo, per esempio "qwen3:8b".
+model = "qwen3.8:27b"
+# Qwen può "pensare" prima di rispondere: spento perché la voce aspetterebbe.
+think = false
+# Contesto della conversazione, in token.
+num_ctx = 8192
+# Secondi di attesa prima di dichiarare Ollama non raggiungibile.
+# Il primo caricamento di un modello da 18 GB può richiedere un minuto o più.
+timeout = 300
 # Lingua delle risposte.
 language = "it"
 

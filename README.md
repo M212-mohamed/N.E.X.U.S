@@ -94,7 +94,7 @@ What the code uses today.
 | Speech to text | `faster-whisper` (`tiny`/`base`/`small`) | Runs offline on CPU |
 | Text to speech | Piper (`it_IT-paola-medium`) | Light, natural enough for short replies |
 | Wake word | Matching on the transcript, primed with example commands | Works with any phrase, no model to train |
-| Local model | Ollama, native `/api/chat` with `tools` | Tool calling without extra glue |
+| Local model | Ollama + Qwen3.8 27B, native `/api/chat` with `tools` | Native tool calling and good Italian; thinking off to keep voice latency low |
 | Web UI | One HTML page, vanilla JS | Nothing to build, works from any device on the LAN |
 | LG TV | `aiowebostv` (SSAP over WebSocket) | Same library Home Assistant uses |
 | Playback | `yt-dlp` | Finds the audio and downloads it once; the browser plays the file |
@@ -105,6 +105,7 @@ What the code uses today.
 - A mini server always on, headless is fine: mini PC, Raspberry Pi 4/5, old laptop, Debian.
 - For voice: a USB microphone and a speaker (or use the 🔊 button and listen from the browser).
 - Optional: an LG webOS TV on the same network, for the TV commands.
+- For Qwen 27B: ~18 GB download and ~24 GB RAM (32 recommended). With less RAM use `model = "qwen3:8b"` in the config.
 
 ## Getting started
 
@@ -123,9 +124,11 @@ uvicorn server.main:app --host 0.0.0.0 --port 3000
 Open `http://localhost:3000` (use the server's IP address from other devices on the network). The short commands work right away; free-form conversation needs the local model:
 
 ```bash
-ollama pull llama3.2   # tool support: llama3.1, llama3.2, qwen2.5
+ollama pull qwen3.8:27b   # ~18 GB, once; needs Ollama 0.32.12+
 ollama serve
 ```
+
+The first load of the model can take a minute: the timeout is already 300 seconds. Thinking is off by default, so a spoken answer does not wait for reasoning.
 
 ### Voice (optional, experimental)
 

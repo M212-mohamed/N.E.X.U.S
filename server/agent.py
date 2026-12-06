@@ -80,7 +80,7 @@ SYSTEM_PROMPT = (
 OFFLINE = (
     "Il modello locale non risponde: avvia Ollama (`ollama serve`) "
     "e assicurati che il modello «{model}» sia scaricato e supporti i tool "
-    "(per esempio llama3.1 o qwen2.5). "
+    "(per esempio `ollama pull qwen3.8:27b`). "
     "Nel frattempo funzionano i comandi rapidi, per esempio «apri YouTube»."
 )
 
@@ -347,8 +347,12 @@ class Agent:
             "stream": False,
             "messages": messages,
             "tools": self._tools(),
+            # Qwen ragiona prima di rispondere: per un assistente vocale la
+            # latenza conta, quindi il thinking resta spento di default.
+            "think": self.config.llm_think,
+            "options": {"temperature": 0.3, "num_ctx": self.config.llm_num_ctx},
         }
-        async with httpx.AsyncClient(timeout=120.0) as client:
+        async with httpx.AsyncClient(timeout=self.config.llm_timeout) as client:
             response = await client.post(f"{self.config.llm_base_url}/api/chat", json=payload)
             response.raise_for_status()
             return response.json().get("message") or {}
@@ -394,7 +398,7 @@ class Agent:
                 for call in calls:
                     name, result = await self._execute_tool(call)
                     used = used or name
-                    messages.append({"role": "tool", "content": result})
+                    messages.append({"role": "tool", "content": result, "tool_name": name})
                 data = await self._ollama(messages)
             text = str(data.get("content") or "").strip()
             if not text and used:
