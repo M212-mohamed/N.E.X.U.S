@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -10,4 +11,4 @@ from typing import Any, Callable
 class Skill:
     name: str
     description: str
-    run: Callable[[dict[str, Any]], str]
+    run: Callable[[dict[str, Any]], str | Awaitable[str]]

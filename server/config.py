@@ -30,6 +30,9 @@ class Config:
     tts_enabled: bool = False
     tts_voice: str = "it_IT-paola-medium"
     tts_speed: float = 1.0
+    tv_host: str = ""
+    tv_client_key: str = ""
+    tv_mac: str = ""
 
 
 def config_path() -> Path:
@@ -50,6 +53,7 @@ def load_config(path: Path | None = None) -> Config:
     server = data.get("server", {})
     llm = data.get("llm", {})
     voice = data.get("voice", {})
+    tv = data.get("tv", {})
     default = Config()
     return Config(
         host=str(server.get("host", default.host)),
@@ -70,4 +74,7 @@ def load_config(path: Path | None = None) -> Config:
         tts_enabled=bool(voice.get("tts_enabled", default.tts_enabled)),
         tts_voice=str(voice.get("tts_voice", default.tts_voice)),
         tts_speed=float(voice.get("tts_speed", default.tts_speed)),
+        tv_host=str(tv.get("host", default.tv_host)),
+        tv_client_key=str(tv.get("client_key", default.tv_client_key)),
+        tv_mac=str(tv.get("mac", default.tv_mac)),
     )

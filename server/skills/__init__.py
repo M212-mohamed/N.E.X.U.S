@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from . import media
+from . import media, tv
 from .base import Skill
 
-SKILLS: dict[str, Skill] = {skill.name: skill for skill in (media.open_site, media.spotify_search)}
+SKILLS: dict[str, Skill] = {
+    skill.name: skill
+    for skill in (media.open_site, media.spotify_search, *tv.TV_SKILLS)
+}
 
 
 def get(name: str) -> Skill | None:

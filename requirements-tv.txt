@@ -1,0 +1,2 @@
+# Extra opzionali per la TV LG (webOS).
+aiowebostv>=0.7,<1.0

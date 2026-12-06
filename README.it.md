@@ -40,8 +40,8 @@ Tutto quello che segue è previsto per le prime release. Nulla è ancora impleme
 | Chat web locale | Interfaccia su `http://localhost:3000`, stesso agente del percorso vocale | ✅ v0.1 |
 | Wake word | Ascolta in locale la parola "Nexus", nessun audio inviato fuori | ✅ v0.2 |
 | Speech to text / text to speech | Modelli locali, la conversazione non lascia il server | ✅ STT + TTS |
-| Intenzioni media | Apre YouTube / Spotify / Netflix e cerca su Spotify; mancano riproduzione, pausa e volume | 🚧 parziale |
-| Intenzioni TV | "nella TV apri Netflix" tramite cast o controllo Android TV | 🚧 prevista |
+| Intenzioni media | Apre YouTube / Spotify / Netflix sul server e cerca su Spotify; la riproduzione vera richiede Premium | 🚧 parziale |
+| Intenzioni TV | LG webOS in rete: apri app, volume, muto, play/pausa, accendi/spegni | 🚧 fatto, non ancora provato su una TV |
 | Richieste libere | Tutto ciò che non è un comando noto va al modello locale | 🚧 collegato a Ollama, non ancora provato |
 | Skill | Cartella di piccoli moduli, ognuno insegna all'agente una nuova azione | 🚧 registro + 2 skill |
 | Configurazione | Un file di config: microfono, casse, TV, modello, skill attive | 🚧 solo TOML, senza UI |
@@ -152,6 +152,28 @@ Riavvia il server e di' **«Nexus, apri Spotify e metti Ice Cube»**: apre Spoti
 - **Riproduzione nel browser.** Il pulsante 🔊 nella chat fa parlare le risposte nel browser tramite `POST /api/voice/say`: comodo se il mini server non ha casse.
 - **Senza microfono.** `POST /api/voice/simulate` con `{"text": "Nexus, apri YouTube"}` prova lo stesso percorso, e `/api/voice` spiega perché il microfono non è disponibile invece di fallire in silenzio.
 
+### TV (LG, opzionale)
+
+Una TV LG webOS sulla stessa rete si comanda direttamente. Sulla TV attiva *Impostazioni → Generale → Dispositivi → Dispositivi esterni → TV On With Mobile* (modelli più vecchi: *LG Connect Apps*), installa l'extra e accoppia una volta: la TV chiede conferma sullo schermo.
+
+```bash
+pip install -r requirements-tv.txt
+python -m server.skills.tv pair 192.168.1.50
+```
+
+Il comando stampa il blocco da incollare in `config/nexus.toml`:
+
+```toml
+[tv]
+host = "192.168.1.50"
+client_key = "…"
+mac = "AA:BB:CC:DD:EE:FF"
+```
+
+Poi di' **«Nexus, nella TV apri Netflix»**, oppure «pausa», «alza il volume», «spegni la TV». I nomi delle app vengono confrontati con la lista della TV, quindi YouTube, Prime Video e Spotify funzionano senza id scritti a mano; `python -m server.skills.tv apps 192.168.1.50` li elenca.
+
+Cosa la TV non può fare: aprire Netflix porta alla sua home (scegliere un titolo richiede il telecomando), e la riproduzione dentro un'app risponde solo ai comandi di trasporto (play, pausa, stop, avanti, indietro).
+
 Un tutorial passo passo pensato per chi parte da zero è parte dell'obiettivo del progetto.
 
 ## Struttura del progetto
@@ -164,7 +186,7 @@ nexus/
 │   ├── main.py          API HTTP e rotta della chat locale
 │   ├── agent.py         router delle intenzioni + client del modello
 │   ├── config.py        caricamento della configurazione
-│   └── skills/          un modulo per capacità (media, …)
+│   └── skills/          un modulo per capacità: media, tv (LG webOS)
 ├── voice/
 │   ├── wakeword.py      trova «nexus» (e le varianti) nella trascrizione
 │   ├── listener.py      ciclo del microfono: parlato, silenzio, agente
@@ -177,6 +199,7 @@ nexus/
 │   └── nexus.example.toml
 ├── requirements.txt
 ├── requirements-voice.txt
+├── requirements-tv.txt
 └── README.md
 
 In arrivo: text to speech e `docs/` (guida e tutorial).
