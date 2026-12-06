@@ -1,0 +1,14 @@
+# Configurazione di N.E.X.U.S
+# Copia questo file in config/nexus.toml e modifica quello.
+
+[server]
+# 0.0.0.0 rende la chat raggiungibile dagli altri dispositivi della rete di casa.
+host = "0.0.0.0"
+port = 3000
+
+[llm]
+# Modello locale servito da Ollama (https://ollama.com).
+base_url = "http://localhost:11434"
+model = "llama3.2"
+# Lingua delle risposte.
+language = "it"

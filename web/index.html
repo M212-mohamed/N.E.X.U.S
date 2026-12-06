@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>N.E.X.U.S</title>
+    <style>
+      :root {
+        --bg: #0b0e14;
+        --panel: #121722;
+        --line: #1f2735;
+        --text: #e6ebf4;
+        --muted: #8b96aa;
+        --accent: #5ad1c8;
+        --accent-dim: #0f3a38;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        justify-content: center;
+        background: radial-gradient(1200px 600px at 50% -10%, #16202e 0%, var(--bg) 60%);
+        color: var(--text);
+        font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main {
+        width: 100%;
+        max-width: 720px;
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        padding: 24px 20px 16px;
+        gap: 14px;
+      }
+      header { display: flex; align-items: baseline; gap: 10px; }
+      h1 { font-size: 20px; margin: 0; letter-spacing: 0.16em; }
+      header span { color: var(--muted); font-size: 12px; }
+      #log {
+        flex: 1;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 4px 2px 8px;
+      }
+      .msg { max-width: 88%; padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
+      .me { align-self: flex-end; background: var(--accent-dim); border: 1px solid #1d4d4a; }
+      .nexus { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); }
+      .meta { align-self: flex-start; color: var(--muted); font-size: 11px; margin: -4px 0 2px 4px; }
+      .hint { color: var(--muted); font-size: 14px; }
+      form { display: flex; gap: 8px; }
+      input {
+        flex: 1;
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--text);
+        font: inherit;
+      }
+      input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+      button {
+        padding: 12px 18px;
+        border-radius: 12px;
+        border: 0;
+        background: var(--accent);
+        color: #04211f;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:disabled { opacity: 0.5; cursor: default; }
+      .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+      .chips button {
+        background: transparent;
+        border: 1px solid var(--line);
+        color: var(--muted);
+        font-weight: 400;
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>N.E.X.U.S</h1>
+        <span>v0.1 · mini server</span>
+      </header>
+
+      <div id="log">
+        <div class="hint" id="hint">
+          Scrivimi cosa vuoi fare. I comandi brevi («apri YouTube») funzionano anche senza
+          modello locale; per il resto serve Ollama.
+        </div>
+      </div>
+
+      <div class="chips" id="chips">
+        <button type="button">apri YouTube</button>
+        <button type="button">apri Spotify e metti Ice Cube</button>
+        <button type="button">chi sei?</button>
+      </div>
+
+      <form id="form" autocomplete="off">
+        <input id="input" placeholder="Scrivi a N.E.X.U.S…" maxlength="2000" />
+        <button id="send" type="submit">Invia</button>
+      </form>
+    </main>
+
+    <script>
+      const log = document.getElementById("log");
+      const form = document.getElementById("form");
+      const input = document.getElementById("input");
+      const send = document.getElementById("send");
+      const hint = document.getElementById("hint");
+
+      const labels = { rules: "regole", model: "modello locale", offline: "modello non raggiungibile" };
+
+      function add(text, cls, meta) {
+        if (hint) hint.remove();
+        const bubble = document.createElement("div");
+        bubble.className = "msg " + cls;
+        bubble.textContent = text;
+        log.appendChild(bubble);
+        if (meta) {
+          const label = document.createElement("div");
+          label.className = "meta";
+          label.textContent = meta;
+          log.appendChild(label);
+        }
+        log.scrollTop = log.scrollHeight;
+      }
+
+      async function ask(message) {
+        add(message, "me");
+        send.disabled = true;
+        try {
+          const res = await fetch("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message }),
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const data = await res.json();
+          add(data.reply, "nexus", labels[data.source] || data.source);
+        } catch (err) {
+          add("Errore di comunicazione con il server: " + err.message, "nexus");
+        } finally {
+          send.disabled = false;
+          input.focus();
+        }
+      }
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const message = input.value.trim();
+        if (!message) return;
+        input.value = "";
+        ask(message);
+      });
+
+      document.getElementById("chips").addEventListener("click", (event) => {
+        if (event.target.tagName === "BUTTON") ask(event.target.textContent);
+      });
+
+      input.focus();
+    </script>
+  </body>
+</html>

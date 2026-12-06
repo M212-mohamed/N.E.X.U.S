@@ -1,0 +1,63 @@
+"""Server HTTP di N.E.X.U.S: API e chat web locale."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import skills
+from .agent import Agent
+from .config import load_config
+
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+config = load_config()
+agent = Agent(config)
+
+app = FastAPI(title="N.E.X.U.S", version="0.1.0")
+app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+
+
+class ChatIn(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+
+
+@app.get("/", include_in_schema=False)
+def index() -> FileResponse:
+    return FileResponse(WEB_DIR / "index.html")
+
+
+@app.get("/api/health")
+def health() -> dict[str, str]:
+    return {
+        "status": "ok",
+        "version": app.version,
+        "model": config.llm_model,
+        "llm": config.llm_base_url,
+    }
+
+
+@app.get("/api/skills")
+def list_skills() -> dict[str, list[dict[str, str]]]:
+    return {
+        "skills": [
+            {"name": skill.name, "description": skill.description}
+            for skill in skills.SKILLS.values()
+        ]
+    }
+
+
+@app.post("/api/chat")
+async def chat(body: ChatIn) -> dict[str, str | None]:
+    reply = await agent.chat(body.message)
+    return {"reply": reply.text, "source": reply.source, "skill": reply.skill}
+
+
+@app.post("/api/reset")
+def reset() -> dict[str, str]:
+    agent.reset()
+    return {"status": "ok"}
