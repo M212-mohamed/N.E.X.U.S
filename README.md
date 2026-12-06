@@ -42,6 +42,9 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 | `nella TV apri Netflix` | Opens the app on the LG TV |
 | `pausa` / `riprendi` / `avanti` / `stop` | Controls the music player; with nothing playing, the TV |
 | `alza il volume` / `muto` | TV volume |
+| `metti il volume a 30` / `volume 30` | Absolute TV volume |
+| `abbassa il volume di 5` | Five volume steps |
+| `canale successivo` / `canale 5` | Changes the TV channel |
 | `accendi la TV` / `spegni la TV` | Wake-on-LAN and standby |
 | `apri YouTube sul secondo pc` | Queues the command; the client on that PC opens it |
 | anything else | The local model replies, or calls a skill if one fits |
@@ -53,10 +56,10 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 | Local web chat | Chat UI on `http://localhost:3000`, same agent as the voice path | ✅ v0.1 |
 | Wake word | Listens locally for "Nexus", no audio sent anywhere | ✅ v0.2 |
 | Speech to text / text to speech | Local models, the conversation never leaves the server | ✅ STT + TTS |
-| Media intents | Opens sites, searches Spotify and plays a track in the browser (server-side download) | 🚧 playback built; YouTube blocks datacenter IPs |
-| TV intents | LG webOS: open apps, volume, mute, play/pause, power on/off | 🚧 built, never run against a real TV |
+| Media intents | Opens sites (domains too), searches Spotify and plays a track in the browser (server-side download) | ✅ v0.4 — downloads still subject to YouTube's anti-bot block |
+| TV intents | LG webOS: open apps, volume (absolute and stepped), next/previous/number channel, play/pause, power on/off | 🚧 built, never run against a real TV |
 | Free-form requests | Anything that is not a known command goes to the local model, which can call the skills | 🚧 built, needs a model with tool support |
-| Skills | Small modules with a name, a description and a `run()` function | 🚧 6 skills, registry in place |
+| Skills | Small modules with a name, a description and a `run()` function | 🚧 8 skills, registry in place |
 | Configuration | One TOML file: server, model, voice, TV | 🚧 no settings UI yet |
 | Conversation history | Kept locally per session | 🚧 in memory only |
 

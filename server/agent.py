@@ -42,6 +42,21 @@ VOLUME_UP = re.compile(
 VOLUME_DOWN = re.compile(
     r"^(?:abbassa|diminuisci)\s+(?:il\s+)?volume$|^volume\s+(?:giù|meno)$", re.IGNORECASE
 )
+VOLUME_SET = re.compile(
+    r"^(?:metti|porta|imposta)\s+(?:il\s+)?volume\s+(?:a|al)\s+(?P<level>\d{1,3})$"
+    r"|^volume\s+(?P<bare>\d{1,3})$",
+    re.IGNORECASE,
+)
+VOLUME_STEP = re.compile(
+    r"^(?P<dir>alza|aumenta|abbassa|diminuisci)\s+(?:il\s+)?volume\s+di\s+(?P<steps>\d{1,2})$",
+    re.IGNORECASE,
+)
+CHANNEL_STEP = re.compile(
+    r"^(?:il\s+)?canale\s+(?P<dir>successivo|prossimo|precedente|prec)$", re.IGNORECASE
+)
+CHANNEL_NUM = re.compile(
+    r"^(?:vai\s+al\s+|metti\s+(?:il\s+)?)?canale\s+(?P<num>\d{1,3})$", re.IGNORECASE
+)
 MUTE = re.compile(r"^(?:muto|silenzio|muta)$", re.IGNORECASE)
 UNMUTE = re.compile(r"^(?:togli il muto|smuta)$", re.IGNORECASE)
 TRAILING_PREP = re.compile(r"\s+(?:su|sul|sulla|sullo|in|nella|nel|alla|della)\s*$", re.IGNORECASE)
@@ -228,6 +243,23 @@ class Agent:
             return Reply(str(exc), "rules", "media_play")
 
     async def _tv_control(self, command: str) -> Reply | None:
+        volume_set = VOLUME_SET.match(command)
+        if volume_set:
+            level = int(volume_set.group("level") or volume_set.group("bare"))
+            return await self._tv("tv_volume", {"action": "set", "level": level})
+        volume_step = VOLUME_STEP.match(command)
+        if volume_step:
+            direction = volume_step.group("dir").lower()
+            action = "raise" if direction in ("alza", "aumenta") else "lower"
+            steps = int(volume_step.group("steps"))
+            return await self._tv("tv_volume", {"action": action, "steps": steps})
+        channel_step = CHANNEL_STEP.match(command)
+        if channel_step:
+            action = "up" if channel_step.group("dir").lower() in ("successivo", "prossimo") else "down"
+            return await self._tv("tv_channel", {"action": action})
+        channel_num = CHANNEL_NUM.match(command)
+        if channel_num:
+            return await self._tv("tv_channel", {"action": "set", "channel": channel_num.group("num")})
         if MUTE.match(command):
             return await self._tv("tv_volume", {"action": "mute"})
         if UNMUTE.match(command):
@@ -289,7 +321,24 @@ class Agent:
         if reply is not None:
             return reply
 
-        if self.config.tv_host:
+        # Volume e canale sono parole della TV: vanno riconosciute anche senza
+        # host configurato, così la risposta è «TV non configurata» e non una
+        # ricerca musicale o il modello. I tasti di trasporto (pausa/avanti)
+        # restano legati al player e alla TV solo se questa è configurata.
+        tv_only = any(
+            pattern.match(cleaned)
+            for pattern in (
+                VOLUME_SET,
+                VOLUME_STEP,
+                VOLUME_UP,
+                VOLUME_DOWN,
+                MUTE,
+                UNMUTE,
+                CHANNEL_STEP,
+                CHANNEL_NUM,
+            )
+        )
+        if self.config.tv_host or tv_only:
             reply = await self._tv_control(cleaned)
             if reply is not None:
                 return reply

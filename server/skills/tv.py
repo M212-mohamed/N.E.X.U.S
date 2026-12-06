@@ -131,7 +131,7 @@ class LgTv:
             except Exception as exc:
                 raise TvUnavailable(f"la TV ha rifiutato il comando: {exc}") from exc
 
-    async def volume(self, action: str) -> str:
+    async def volume(self, action: str, level: int | None = None, steps: int = 1) -> str:
         async with self._connected() as client:
             try:
                 if action == "up":
@@ -140,6 +140,19 @@ class LgTv:
                 if action == "down":
                     await client.volume_down()
                     return "Ho abbassato il volume della TV."
+                if action in ("set", "raise", "lower"):
+                    if action == "set":
+                        if level is None:
+                            raise TvUnavailable("manca il livello del volume")
+                        target = max(0, min(100, int(level)))
+                        await client.set_volume(target)
+                        return f"Volume della TV impostato a {target}."
+                    count = max(1, min(int(steps), 20))
+                    step_fn = client.volume_up if action == "raise" else client.volume_down
+                    for _ in range(count):
+                        await step_fn()
+                    verso = "alzato" if action == "raise" else "abbassato"
+                    return f"Ho {verso} il volume della TV di {count}."
                 if action == "mute":
                     await client.set_mute(True)
                     return "TV in muto."
@@ -147,6 +160,37 @@ class LgTv:
                     await client.set_mute(False)
                     return "Ho tolto il muto alla TV."
                 raise TvUnavailable(f"comando volume sconosciuto: {action}")
+            except TvUnavailable:
+                raise
+            except Exception as exc:
+                raise TvUnavailable(f"la TV ha rifiutato il comando: {exc}") from exc
+
+    async def channel(self, action: str, number: str | None = None) -> str:
+        async with self._connected() as client:
+            try:
+                if action == "up":
+                    await client.channel_up()
+                    return "Canale successivo."
+                if action == "down":
+                    await client.channel_down()
+                    return "Canale precedente."
+                if action == "set":
+                    wanted = (number or "").strip()
+                    if not wanted:
+                        raise TvUnavailable("manca il numero del canale")
+                    channels = getattr(client, "channels", None) or []
+                    found = next(
+                        (c for c in channels if str(c.get("channelNumber", "")).strip() == wanted),
+                        None,
+                    )
+                    if found is None or not found.get("channelId"):
+                        raise TvUnavailable(
+                            f"Il canale {wanted} non è tra quelli che la TV conosce."
+                        )
+                    await client.set_channel(str(found["channelId"]))
+                    name = found.get("channelName") or wanted
+                    return f"Canale {wanted} ({name})."
+                raise TvUnavailable(f"comando canale sconosciuto: {action}")
             except TvUnavailable:
                 raise
             except Exception as exc:
@@ -206,7 +250,20 @@ async def _run_media(args: dict[str, Any]) -> str:
 
 
 async def _run_volume(args: dict[str, Any]) -> str:
-    return await controller().volume(str(args["action"]))
+    level = args.get("level")
+    steps = args.get("steps") or 1
+    return await controller().volume(
+        str(args["action"]),
+        int(level) if level is not None else None,
+        int(steps),
+    )
+
+
+async def _run_channel(args: dict[str, Any]) -> str:
+    number = args.get("channel")
+    return await controller().channel(
+        str(args["action"]), str(number) if number is not None else None
+    )
 
 
 async def _run_power(args: dict[str, Any]) -> str:
@@ -245,16 +302,52 @@ tv_media = Skill(
 
 tv_volume = Skill(
     name="tv_volume",
-    description="Alza, abbassa o mette in muto il volume della TV.",
+    description=(
+        "Alza, abbassa, mette in muto o imposta il volume della TV "
+        "(set richiede level 0-100, raise/lower accettano steps)."
+    ),
     run=_run_volume,
     parameters={
         "type": "object",
         "properties": {
             "action": {
                 "type": "string",
-                "enum": ["up", "down", "mute", "unmute"],
+                "enum": ["up", "down", "mute", "unmute", "set", "raise", "lower"],
                 "description": "Azione sul volume",
-            }
+            },
+            "level": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Livello assoluto, per action=set",
+            },
+            "steps": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 20,
+                "description": "Quanti scatti, per action=raise/lower",
+            },
+        },
+        "required": ["action"],
+    },
+)
+
+tv_channel = Skill(
+    name="tv_channel",
+    description="Cambia canale sulla TV: successivo, precedente oppure un numero.",
+    run=_run_channel,
+    parameters={
+        "type": "object",
+        "properties": {
+            "action": {
+                "type": "string",
+                "enum": ["up", "down", "set"],
+                "description": "up/down per scorrere, set per un numero",
+            },
+            "channel": {
+                "type": "string",
+                "description": "Numero del canale, per action=set (es. \"5\")",
+            },
         },
         "required": ["action"],
     },
@@ -277,7 +370,7 @@ tv_power = Skill(
     },
 )
 
-TV_SKILLS = [tv_launch, tv_media, tv_volume, tv_power]
+TV_SKILLS = [tv_launch, tv_media, tv_volume, tv_channel, tv_power]
 
 
 async def _pair(host: str) -> None:
