@@ -38,6 +38,11 @@ tts_voice = "it_IT-paola-medium"
 # 1.0 = velocità normale, 0.9 più lento, 1.1 più veloce.
 tts_speed = 1.0
 
+[agent]
+# Il modello locale può chiamare le skill da solo (tool calling).
+# Le azioni marcate come pericolose restano bloccate finché questo è false.
+allow_destructive = false
+
 [tv]
 # TV LG sulla stessa rete. Accoppia una volta (la TV chiede conferma):
 #   python -m skills.tv pair 192.168.1.50

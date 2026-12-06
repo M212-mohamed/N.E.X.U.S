@@ -40,7 +40,7 @@ Tutto quello che segue è previsto per le prime release. Nulla è ancora impleme
 | Chat web locale | Interfaccia su `http://localhost:3000`, stesso agente del percorso vocale | ✅ v0.1 |
 | Wake word | Ascolta in locale la parola "Nexus", nessun audio inviato fuori | ✅ v0.2 |
 | Speech to text / text to speech | Modelli locali, la conversazione non lascia il server | ✅ STT + TTS |
-| Intenzioni media | Apre YouTube / Spotify / Netflix sul server e cerca su Spotify; la riproduzione vera richiede Premium | 🚧 parziale |
+| Intenzioni media | Apre YouTube / Spotify / Netflix e cerca su Spotify; su server headless dà il link o apre l'app sulla TV | 🚧 parziale |
 | Intenzioni TV | LG webOS in rete: apri app, volume, muto, play/pausa, accendi/spegni | 🚧 fatto, non ancora provato su una TV |
 | Richieste libere | Tutto ciò che non è un comando noto va al modello locale | 🚧 collegato a Ollama, non ancora provato |
 | Skill | Cartella di piccoli moduli, ognuno insegna all'agente una nuova azione | 🚧 registro + 2 skill |
@@ -120,6 +120,10 @@ ollama serve
 ```
 
 Modello e resto della configurazione stanno in `config/nexus.toml`.
+
+L'agente usa il **tool calling**: il modello locale sceglie una delle skill e il server la esegue, quindi «metti qualcosa dei Pink Floyd» diventa una vera ricerca su Spotify anche senza una regola dedicata. Le skill marcate come pericolose restano bloccate finché non metti `allow_destructive = true` sotto `[agent]`. Un modello senza supporto ai tool può comunque chiacchierare, ma non agire.
+
+**Il server è headless per scelta.** Non c'è un browser da aprire, quindi «apri YouTube» non ne lancia uno: con una TV LG configurata apre l'app YouTube sulla TV, altrimenti risponde con il link (`https://www.youtube.com`). Non dice mai di aver aperto qualcosa che non ha aperto.
 
 ### Voce (opzionale, sperimentale)
 

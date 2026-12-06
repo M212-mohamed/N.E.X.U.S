@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 import webbrowser
 from typing import Any
 from urllib.parse import quote
@@ -17,19 +19,30 @@ SITES = {
 LABELS = {"youtube": "YouTube", "spotify": "Spotify", "netflix": "Netflix"}
 
 
-def _open(url: str) -> None:
-    """Apre l'URL sul server; se non c'è un browser non è un errore."""
+def browser_available() -> bool:
+    """Su un server senza sessione grafica non esiste un browser da aprire."""
+    if sys.platform.startswith("linux"):
+        return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    return True
+
+
+def _open(url: str) -> bool:
+    """Apre l'URL sul server e dice se ci è riuscito davvero."""
+    if not browser_available():
+        return False
     try:
-        webbrowser.open(url)
+        return bool(webbrowser.open(url))
     except Exception:
-        pass
+        return False
 
 
 def _run_open_site(args: dict[str, Any]) -> str:
     site = str(args["site"]).lower()
+    label = LABELS.get(site, site)
     url = SITES[site]
-    _open(url)
-    return f"Ho aperto {LABELS.get(site, site)} sul server."
+    if _open(url):
+        return f"Ho aperto {label} nel browser del server."
+    return f"Il server non ha un browser: {label} → {url}"
 
 
 def _run_spotify_search(args: dict[str, Any]) -> str:
@@ -45,10 +58,28 @@ open_site = Skill(
     name="open_site",
     description="Apre un sito conosciuto (youtube, spotify, netflix) nel browser del server.",
     run=_run_open_site,
+    parameters={
+        "type": "object",
+        "properties": {
+            "site": {
+                "type": "string",
+                "enum": sorted(SITES),
+                "description": "Sito da aprire",
+            }
+        },
+        "required": ["site"],
+    },
 )
 
 spotify_search = Skill(
     name="spotify_search",
     description="Cerca un brano o un artista su Spotify e apre i risultati.",
     run=_run_spotify_search,
+    parameters={
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "description": "Artista o brano da cercare"}
+        },
+        "required": ["query"],
+    },
 )

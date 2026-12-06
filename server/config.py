@@ -33,6 +33,7 @@ class Config:
     tv_host: str = ""
     tv_client_key: str = ""
     tv_mac: str = ""
+    allow_destructive: bool = False
 
 
 def config_path() -> Path:
@@ -77,4 +78,5 @@ def load_config(path: Path | None = None) -> Config:
         tv_host=str(tv.get("host", default.tv_host)),
         tv_client_key=str(tv.get("client_key", default.tv_client_key)),
         tv_mac=str(tv.get("mac", default.tv_mac)),
+        allow_destructive=bool(data.get("agent", {}).get("allow_destructive", default.allow_destructive)),
     )

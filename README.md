@@ -40,7 +40,7 @@ Everything below is planned for the first releases. Nothing is implemented yet.
 | Local web chat | Chat UI served on `http://localhost:3000`, same agent as the voice path | ✅ v0.1 |
 | Wake word | Listens locally for "Nexus", no audio sent anywhere | ✅ v0.2 |
 | Speech to text / text to speech | Local models, so the conversation never leaves the server | ✅ STT + TTS |
-| Media intents | Opens YouTube / Spotify / Netflix on the server and searches Spotify; real playback needs Premium | 🚧 partial |
+| Media intents | Opens YouTube / Spotify / Netflix and searches Spotify; headless server returns the link, or opens the app on the TV | 🚧 partial |
 | TV intents | LG webOS over the network: open apps, volume, mute, play/pause, power on/off | 🚧 built, not yet run against a TV |
 | Free-form requests | Anything that is not a known command goes to the local LLM | 🚧 wired to Ollama, not run yet |
 | Skills | Folder of small modules, each one teaching the agent a new action | 🚧 registry + 2 skills |
@@ -120,6 +120,10 @@ ollama serve
 ```
 
 The model and the rest of the setup live in `config/nexus.toml`.
+
+The agent uses **tool calling**: the local model chooses one of the skills and the server executes it, so "metti qualcosa dei Pink Floyd" becomes a real Spotify search even without a matching rule. Skills marked as destructive stay blocked unless `allow_destructive = true` under `[agent]`. A model without tool support can still chat, but it cannot act.
+
+**This server is headless by design.** There is no browser to open, so `apri YouTube` does not launch one: with an LG TV configured it opens the YouTube app on the TV, otherwise it answers with the link (`https://www.youtube.com`). It never claims to have opened something it did not.
 
 ### Voice (optional, experimental)
 

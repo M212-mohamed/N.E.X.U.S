@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import inspect
+import json
 import re
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 
@@ -19,6 +21,11 @@ PLAY_SPOTIFY = re.compile(
     re.IGNORECASE,
 )
 PLAY = re.compile(r"^(?:metti(?:\s+su)?|riproduci|play)\s+(?P<query>.+)$", re.IGNORECASE)
+FILLER = re.compile(
+    r"^(?:qualcosa\s+(?:di|dei|degli|delle|del)|un po'?\s+di|della musica\s+(?:di|dei)|"
+    r"musica\s+(?:di|dei)|una canzone\s+(?:di|dei)|la canzone|il brano)\s+",
+    re.IGNORECASE,
+)
 
 TV_WORD = re.compile(r"\b(?:tv|tele|televisore|televisione)\b", re.IGNORECASE)
 POWER = re.compile(
@@ -59,8 +66,17 @@ MEDIA_ACTIONS = {
 SYSTEM_PROMPT = (
     "Sei N.E.X.U.S, un assistente self-hosted che gira su un mini server di casa. "
     "Rispondi in {language}, in modo breve e concreto. "
-    "Le azioni che sai fare oggi sono: {skills}. "
-    "Se ti chiedono qualcosa che non puoi fare, dillo invece di inventare."
+    "Hai delle azioni vere (tool): {skills}. Quando la richiesta corrisponde a una di "
+    "queste azioni, chiama il tool invece di spiegare. "
+    "Se non hai un tool adatto, dillo chiaramente invece di inventare. "
+    "Il server è headless: non ha un browser da aprire."
+)
+
+OFFLINE = (
+    "Il modello locale non risponde: avvia Ollama (`ollama serve`) "
+    "e assicurati che il modello «{model}» sia scaricato e supporti i tool "
+    "(per esempio llama3.1 o qwen2.5). "
+    "Nel frattempo funzionano i comandi rapidi, per esempio «apri YouTube»."
 )
 
 
@@ -82,6 +98,16 @@ def _without_tv(text: str) -> str:
 
 def _without_trailing_prep(text: str) -> str:
     return TRAILING_PREP.sub("", text).strip()
+
+
+def _tool_arguments(call: dict[str, Any]) -> dict[str, Any]:
+    args = (call.get("function") or {}).get("arguments") or {}
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except ValueError:
+            return {}
+    return args if isinstance(args, dict) else {}
 
 
 class Agent:
@@ -136,6 +162,19 @@ class Agent:
                 return await self._tv("tv_media", {"action": action})
         return None
 
+    async def _open_site(self, site: str) -> Reply:
+        label = skills.media.LABELS.get(site, site)
+        url = skills.media.SITES[site]
+        if skills.media.browser_available():
+            return Reply(await self._call("open_site", {"site": site}), "rules", "open_site")
+        if self.config.tv_host:
+            return await self._tv("tv_launch", {"app": label})
+        return Reply(
+            f"Il mini server è headless, quindi non ha un browser da aprire. "
+            f"{label} → {url}",
+            "rules",
+        )
+
     async def _route(self, command: str) -> Reply | None:
         """Riconosce i comandi brevi. Restituisce None se serve il modello."""
         power = POWER.match(command)
@@ -164,43 +203,93 @@ class Agent:
         if match:
             site = match.group("site").lower()
             if site in skills.media.SITES:
-                skill = skills.get("open_site")
-                return Reply(skill.run({"site": site}), "rules", skill.name)
+                return await self._open_site(site)
             return None
 
         match = PLAY_SPOTIFY.match(cleaned) or PLAY.match(cleaned)
         if match:
-            skill = skills.get("spotify_search")
-            return Reply(skill.run({"query": match.group("query")}), "rules", skill.name)
+            query = FILLER.sub("", match.group("query")).strip() or match.group("query")
+            return Reply(await self._call("spotify_search", {"query": query}), "rules", "spotify_search")
 
         return None
 
-    # --- modello locale -------------------------------------------------
+    # --- modello locale e tool calling ----------------------------------
 
     def _system_prompt(self) -> str:
         listed = ", ".join(skill.name for skill in skills.SKILLS.values())
         return SYSTEM_PROMPT.format(language=self.config.language, skills=listed)
 
-    async def _ask_model(self, message: str) -> Reply:
-        payload = {
+    def _tools(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": skill.name,
+                    "description": skill.description,
+                    "parameters": skill.parameters or {"type": "object", "properties": {}},
+                },
+            }
+            for skill in skills.SKILLS.values()
+        ]
+
+    async def _ollama(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "model": self.config.llm_model,
             "stream": False,
-            "messages": [
-                {"role": "system", "content": self._system_prompt()},
-                *self.history,
-                {"role": "user", "content": message},
-            ],
+            "messages": messages,
+            "tools": self._tools(),
         }
-        try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
-                response = await client.post(f"{self.config.llm_base_url}/api/chat", json=payload)
-                response.raise_for_status()
-                content = response.json()["message"]["content"].strip()
-            return Reply(content, "model")
-        except (httpx.HTTPError, KeyError, ValueError):
-            return Reply(
-                "Il modello locale non risponde: avvia Ollama (`ollama serve`) "
-                f"e assicurati che il modello «{self.config.llm_model}» sia scaricato. "
-                "Nel frattempo funzionano i comandi rapidi, per esempio «apri YouTube».",
-                "offline",
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(f"{self.config.llm_base_url}/api/chat", json=payload)
+            response.raise_for_status()
+            return response.json().get("message") or {}
+
+    async def _execute_tool(self, call: dict[str, Any]) -> tuple[str, str]:
+        function = call.get("function") or {}
+        name = str(function.get("name", ""))
+        skill = skills.get(name)
+        if skill is None:
+            return name, f"errore: la skill «{name}» non esiste"
+        if skill.confirm and not self.config.allow_destructive:
+            return name, (
+                f"«{name}» richiede una conferma: imposta allow_destructive = true in config/nexus.toml"
             )
+        try:
+            result = skill.run(_tool_arguments(call))
+            if inspect.isawaitable(result):
+                result = await result
+            return name, str(result)
+        except Exception as exc:
+            return name, f"errore in «{name}»: {exc}"
+
+    async def _ask_model(self, message: str) -> Reply:
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": self._system_prompt()},
+            *self.history,
+            {"role": "user", "content": message},
+        ]
+        used: str | None = None
+        try:
+            data = await self._ollama(messages)
+            for _ in range(3):
+                calls = data.get("tool_calls") or []
+                if not calls:
+                    break
+                messages.append(
+                    {
+                        "role": "assistant",
+                        "content": data.get("content") or "",
+                        "tool_calls": calls,
+                    }
+                )
+                for call in calls:
+                    name, result = await self._execute_tool(call)
+                    used = used or name
+                    messages.append({"role": "tool", "content": result})
+                data = await self._ollama(messages)
+            text = str(data.get("content") or "").strip()
+            if not text and used:
+                text = "Fatto."
+            return Reply(text, "model", used)
+        except (httpx.HTTPError, KeyError, ValueError):
+            return Reply(OFFLINE.format(model=self.config.llm_model), "offline")
