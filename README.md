@@ -12,7 +12,7 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 "Nexus, on the TV, open Netflix"
 ```
 
-**Status:** early development — the table below is the plan, feature by feature. The first skeleton (server, local chat, rule-based commands) is already in the repo; everything else is still to come.
+**Status:** early development. Working today: the local chat, the rule-based commands, and the wake word (pipeline tested; the microphone itself has not been run yet). The table below tracks each feature.
 
 ---
 
@@ -37,15 +37,15 @@ Everything below is planned for the first releases. Nothing is implemented yet.
 
 | Feature | Description | Status |
 | --- | --- | --- |
-| Local web chat | Chat UI served on `http://localhost:3000`, same agent as the voice path | 🚧 planned |
-| Wake word | Listens locally for "Nexus", no audio sent anywhere | 🚧 planned |
-| Speech to text / text to speech | Local models, so the conversation never leaves the server | 🚧 planned |
-| Media intents | "open Spotify and play …", "open YouTube", pause/next/volume | 🚧 planned |
+| Local web chat | Chat UI served on `http://localhost:3000`, same agent as the voice path | ✅ v0.1 |
+| Wake word | Listens locally for "Nexus", no audio sent anywhere | ✅ v0.2 |
+| Speech to text / text to speech | Local models, so the conversation never leaves the server | 🚧 STT done, TTS next |
+| Media intents | Opens YouTube / Spotify / Netflix and searches Spotify; playback, pause and volume still missing | 🚧 partial |
 | TV intents | "on the TV, open Netflix" via cast or Android TV control | 🚧 planned |
-| Free-form requests | Anything that is not a known command goes to the local LLM | 🚧 planned |
-| Skills | Folder of small modules, each one teaching the agent a new action | 🚧 planned |
-| Configuration | One config file: microphone, speakers, TV, model, enabled skills | 🚧 planned |
-| Conversation history | Stored locally, readable and deletable from the web UI | 🚧 planned |
+| Free-form requests | Anything that is not a known command goes to the local LLM | 🚧 wired to Ollama, not run yet |
+| Skills | Folder of small modules, each one teaching the agent a new action | 🚧 registry + 2 skills |
+| Configuration | One config file: microphone, speakers, TV, model, enabled skills | 🚧 TOML only, no UI |
+| Conversation history | Stored locally, readable and deletable from the web UI | 🚧 in memory only |
 
 ## How it works
 

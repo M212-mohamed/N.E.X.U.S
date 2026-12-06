@@ -12,7 +12,7 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 "Nexus, nella TV apri Netflix"
 ```
 
-**Stato:** sviluppo iniziale — la tabella qui sotto è il piano, funzione per funzione. Lo scheletro iniziale (server, chat locale, comandi a regole) è già nel repo; tutto il resto deve ancora arrivare.
+**Stato:** sviluppo iniziale. Funzionano oggi: la chat locale, i comandi a regole e la wake word (pipeline testata; il microfono vero non è ancora stato provato). La tabella qui sotto segue ogni funzione.
 
 ---
 
@@ -37,15 +37,15 @@ Tutto quello che segue è previsto per le prime release. Nulla è ancora impleme
 
 | Funzione | Descrizione | Stato |
 | --- | --- | --- |
-| Chat web locale | Interfaccia su `http://localhost:3000`, stesso agente del percorso vocale | 🚧 prevista |
-| Wake word | Ascolta in locale la parola "Nexus", nessun audio inviato fuori | 🚧 prevista |
-| Speech to text / text to speech | Modelli locali, la conversazione non lascia il server | 🚧 prevista |
-| Intenzioni media | "apri Spotify e metti …", "apri YouTube", pausa/avanti/volume | 🚧 prevista |
+| Chat web locale | Interfaccia su `http://localhost:3000`, stesso agente del percorso vocale | ✅ v0.1 |
+| Wake word | Ascolta in locale la parola "Nexus", nessun audio inviato fuori | ✅ v0.2 |
+| Speech to text / text to speech | Modelli locali, la conversazione non lascia il server | 🚧 STT fatto, manca il TTS |
+| Intenzioni media | Apre YouTube / Spotify / Netflix e cerca su Spotify; mancano riproduzione, pausa e volume | 🚧 parziale |
 | Intenzioni TV | "nella TV apri Netflix" tramite cast o controllo Android TV | 🚧 prevista |
-| Richieste libere | Tutto ciò che non è un comando noto va al modello locale | 🚧 prevista |
-| Skill | Cartella di piccoli moduli, ognuno insegna all'agente una nuova azione | 🚧 prevista |
-| Configurazione | Un file di config: microfono, casse, TV, modello, skill attive | 🚧 prevista |
-| Cronologia conversazioni | Salvata in locale, consultabile e cancellabile dalla web UI | 🚧 prevista |
+| Richieste libere | Tutto ciò che non è un comando noto va al modello locale | 🚧 collegato a Ollama, non ancora provato |
+| Skill | Cartella di piccoli moduli, ognuno insegna all'agente una nuova azione | 🚧 registro + 2 skill |
+| Configurazione | Un file di config: microfono, casse, TV, modello, skill attive | 🚧 solo TOML, senza UI |
+| Cronologia conversazioni | Salvata in locale, consultabile e cancellabile dalla web UI | 🚧 solo in memoria |
 
 ## Come funziona
 
