@@ -350,8 +350,15 @@ class Agent:
             # Qwen ragiona prima di rispondere: per un assistente vocale la
             # latenza conta, quindi il thinking resta spento di default.
             "think": self.config.llm_think,
-            "options": {"temperature": 0.3, "num_ctx": self.config.llm_num_ctx},
+            "options": {
+                "temperature": 0.3,
+                "num_ctx": self.config.llm_num_ctx,
+                # Risposte brevi: su un Celeron ogni token costa.
+                "num_predict": self.config.llm_num_predict,
+            },
         }
+        if self.config.llm_num_thread > 0:
+            payload["options"]["num_thread"] = self.config.llm_num_thread
         async with httpx.AsyncClient(timeout=self.config.llm_timeout) as client:
             response = await client.post(f"{self.config.llm_base_url}/api/chat", json=payload)
             response.raise_for_status()

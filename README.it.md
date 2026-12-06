@@ -94,7 +94,7 @@ Quello che il codice usa oggi.
 | Speech to text | `faster-whisper` (`tiny`/`base`/`small`) | Gira offline su CPU |
 | Text to speech | Piper (`it_IT-paola-medium`) | Leggero, abbastanza naturale per risposte brevi |
 | Wake word | Confronto sulla trascrizione, con esempi nel prompt | Funziona con qualsiasi frase, nessun modello da addestrare |
-| Modello locale | Ollama + Qwen3.8 27B, `/api/chat` nativo con `tools` | Tool calling nativo e buon italiano; thinking spento per la latenza vocale |
+| Modello locale | Ollama + Qwen3 (0.6b sul Celeron, 27B con più RAM), `/api/chat` nativo con `tools` | Tool calling nativo; thinking spento per la latenza vocale |
 | Web UI | Una pagina HTML, JS puro | Niente da compilare, funziona da qualsiasi dispositivo in LAN |
 | TV LG | `aiowebostv` (SSAP su WebSocket) | La stessa libreria che usa Home Assistant |
 | Playback | `yt-dlp` | Trova l'audio e lo scarica una volta; il browser riproduce il file |
@@ -105,7 +105,8 @@ Quello che il codice usa oggi.
 - Un mini server sempre accesso, anche senza schermo: mini PC, Raspberry Pi 4/5, vecchio portatile, Debian.
 - Per la voce: un microfono USB e una cassa (oppure usa il pulsante 🔊 e ascolti dal browser).
 - Opzionale: una TV LG webOS sulla stessa rete, per i comandi TV.
-- Per Qwen 27B: ~18 GB di download e ~24 GB di RAM (32 consigliati). Con meno RAM usa `model = "qwen3:8b"` nel config.
+- Modello: il config è tarato su un ASUS Celeron 2.0 GHz / 4 GB: `qwen3:0.6b`, 523 MB. Con più RAM puoi salire a `qwen3:8b` (5.2 GB) o `qwen3.8:27b` (~18 GB, ~24 GB di RAM).
+- Su 4 GB: attiva 2 GB di swap e lascia un solo modello caricato (`OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1`). Su un Celeron le risposte libere richiedono qualche secondo; i comandi rapidi restano istantanei.
 
 ## Per iniziare
 
@@ -124,11 +125,19 @@ uvicorn server.main:app --host 0.0.0.0 --port 3000
 Apri `http://localhost:3000` (dagli altri dispositivi usa l'IP del server). I comandi brevi funzionano subito; per la conversazione libera serve il modello locale:
 
 ```bash
-ollama pull qwen3.8:27b   # ~18 GB, solo la prima volta; serve Ollama 0.32.12+
+ollama pull qwen3:0.6b   # 523 MB: il massimo ragionevole su 4 GB di RAM
 ollama serve
 ```
 
-Il primo caricamento del modello può richiedere un minuto: il timeout è già a 300 secondi. Il "thinking" è spento di default, così la risposta vocale non aspetta il ragionamento.
+Per un modello più grande cambia `model` in `config/nexus.toml` (per esempio `qwen3:8b`) e scaricalo con `ollama pull`. Il timeout è già a 300 secondi e il "thinking" è spento, così la risposta vocale non aspetta il ragionamento.
+
+Su 4 GB conviene anche uno swap da 2 GB:
+
+```bash
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
 
 ### Voce (opzionale, sperimentale)
 
