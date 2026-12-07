@@ -33,7 +33,7 @@ class Config:
     max_utterance_seconds: float = 12.0
     energy_threshold: float = 0.012
     tts_enabled: bool = False
-    tts_voice: str = "it_IT-paola-medium"
+    tts_voice: str = "it_IT-riccardo-x_low"
     tts_speed: float = 1.0
     allow_destructive: bool = False
     media_enabled: bool = True

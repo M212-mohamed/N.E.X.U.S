@@ -89,7 +89,7 @@ Quello che il codice usa oggi.
 | --- | --- | --- |
 | Server | Python 3.12 + FastAPI | Un solo processo piccolo, API HTTP semplice, nessun build step |
 | Speech to text | `faster-whisper` (`tiny`/`base`/`small`) | Gira offline su CPU |
-| Text to speech | Piper (`it_IT-paola-medium`) | Leggero, abbastanza naturale per risposte brevi |
+| Text to speech | Piper (`it_IT-riccardo-x_low`, voce maschile) | Leggero, gira offline su CPU |
 | Wake word | Confronto sulla trascrizione, con esempi nel prompt | Funziona con qualsiasi frase, nessun modello da addestrare |
 | Modello locale | Ollama + Qwen3 (1.7b sul Celeron, 27B con più RAM), `/api/chat` nativo con `tools` | Tool calling nativo; thinking spento per la latenza vocale |
 | Web UI | Una pagina HTML, JS puro | Niente da compilare, funziona da qualsiasi dispositivo in LAN |
@@ -151,7 +151,7 @@ Il microfono è sul mini server, non nel browser:
 ```bash
 pip install -r requirements-voice.txt
 sudo apt install libportaudio2   # Debian, Ubuntu, Raspberry Pi OS
-python -m voice.tts --download it_IT-paola-medium
+python -m voice.tts --download it_IT-riccardo-x_low
 ```
 
 ```toml
@@ -160,8 +160,10 @@ enabled = true
 wake_word = "nexus"
 stt_model = "tiny"
 tts_enabled = true
-tts_voice = "it_IT-paola-medium"
+tts_voice = "it_IT-riccardo-x_low"
 ```
+
+La voce predefinita è maschile (Riccardo, 16 kHz). Se preferisci quella femminile, più naturale ma medium: `tts_voice = "it_IT-paola-medium"` e scaricala con `--download it_IT-paola-medium`.
 
 Riavvia e di' **«Nexus, apri YouTube»**. Al primo avvio scarica anche il modello vocale (circa 75 MB per `tiny`); dopo tutto funziona offline.
 

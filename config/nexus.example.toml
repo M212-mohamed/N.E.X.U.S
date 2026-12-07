@@ -47,9 +47,10 @@ max_utterance_seconds = 12.0
 # Soglia di volume (RMS 0..1): alzala se il microfono sente rumore di fondo.
 energy_threshold = 0.012
 # Risposta parlata sul server. Scarica la voce una volta:
-#   python -m voice.tts --download it_IT-paola-medium
+#   python -m voice.tts --download it_IT-riccardo-x_low
+# Voce maschile (x_low, 16 kHz). Per quella femminile: it_IT-paola-medium.
 tts_enabled = false
-tts_voice = "it_IT-paola-medium"
+tts_voice = "it_IT-riccardo-x_low"
 # 1.0 = velocità normale, 0.9 più lento, 1.1 più veloce.
 tts_speed = 1.0
 

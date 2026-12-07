@@ -156,9 +156,9 @@ if [ "$WITH_VOICE" = 1 ]; then
             echo "sounddevice non trova PortAudio: la voce sul server resterà spenta." >&2
         fi
     fi
-    if [ ! -f "$DIR/models/piper/it_IT-paola-medium.onnx" ]; then
-        echo "Scarico la voce Piper it_IT-paola-medium…"
-        ( cd "$DIR" && .venv/bin/python -m voice.tts --download it_IT-paola-medium ) || {
+    if [ ! -f "$DIR/models/piper/it_IT-riccardo-x_low.onnx" ]; then
+        echo "Scarico la voce Piper it_IT-riccardo-x_low…"
+        ( cd "$DIR" && .venv/bin/python -m voice.tts --download it_IT-riccardo-x_low ) || {
             echo "Voce Piper non scaricata: riprova con «python -m voice.tts --download»." >&2
         }
     fi

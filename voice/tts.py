@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VOICE_DIR = ROOT / "models" / "piper"
-DEFAULT_VOICE = "it_IT-paola-medium"
+DEFAULT_VOICE = "it_IT-riccardo-x_low"
 
 
 class TtsUnavailable(RuntimeError):
