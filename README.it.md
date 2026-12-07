@@ -54,7 +54,7 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 | Intenzioni media | Apre siti (anche per dominio), cerca e riproduce un brano nel browser (download sul server) | ✅ v0.4 — il download resta soggetto al blocco anti-bot di YouTube |
 | Coda e controlli del player | Pausa, riprendi, avanti, indietro e stop dalla chat e dalla voce | ✅ |
 | Secondo PC | Client Linux/Windows/macOS e coda di comandi sul server | ✅ costruito, mai provato su un secondo PC reale |
-| Richieste libere | Tutto ciò che non è un comando noto va al modello locale, che può chiamare le skill | 🚧 serve Ollama con `qwen3:1.7b` |
+| Richieste libere | Tutto ciò che non è un comando noto va al modello locale, che può chiamare le skill | ✅ Ollama e `qwen3:1.7b` li installa lo script (con sudo) |
 | Skill | Piccoli moduli con nome, descrizione e funzione `run()` | ✅ 3 skill, registro pronto |
 | Configurazione | Un file TOML: server, modello, voce, media | ✅ default già pronti; il file serve solo per personalizzare |
 | Impostazioni nella UI | Il ⚙ cancella cronologia chat e cache audio quando decidi tu | ✅ |
@@ -277,7 +277,7 @@ nexus/
 
 - **v0.1 — Scheletro.** ✅ Server, config, chat locale, comandi a regole.
 - **v0.2 — Voce.** ✅ Wake word, STT, TTS, risposte parlate (microfono non ancora provato).
-- **v0.3 — Azioni.** 🚧 Playback, coda e secondo PC fatti; le richieste libere aspettano Ollama con un modello per i tool.
+- **v0.3 — Azioni.** ✅ Playback, coda e secondo PC fatti; Ollama e il modello per i tool li installa lo script.
 - **v0.4 — Estendibilità.** 🚧 3 skill e impostazioni (solo dati) nella web UI; mancano formato documentato e skill di esempio.
 - **v0.5 — Tutorial.** Guida completa per chi parte da zero, più `docs/`.
 

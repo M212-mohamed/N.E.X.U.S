@@ -54,7 +54,7 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 | Media intents | Opens sites (domains too), searches and plays a track in the browser (server-side download) | ✅ v0.4 — downloads still subject to YouTube's anti-bot block |
 | Player queue and controls | Pause, resume, next, previous and stop from chat and voice | ✅ |
 | Second PC | Client for Linux/Windows/macOS and a command queue on the server | ✅ built, never run on a real second PC |
-| Free-form requests | Anything that is not a known command goes to the local model, which can call the skills | 🚧 needs Ollama with `qwen3:1.7b` |
+| Free-form requests | Anything that is not a known command goes to the local model, which can call the skills | ✅ the installer sets up Ollama and `qwen3:1.7b` (with sudo) |
 | Skills | Small modules with a name, a description and a `run()` function | ✅ 3 skills, registry in place |
 | Configuration | One TOML file: server, model, voice, media | ✅ defaults are ready; the file is only for customising |
 | Settings in the UI | The ⚙ clears chat history and audio cache when you decide | ✅ |
@@ -277,7 +277,7 @@ nexus/
 
 - **v0.1 — Skeleton.** ✅ Server, config, local chat, rule-based commands.
 - **v0.2 — Voice.** ✅ Wake word, STT, TTS, spoken replies (microphone not yet tested).
-- **v0.3 — Actions.** 🚧 Playback, queue and the second PC done; free-form requests wait for Ollama with a tool-capable model.
+- **v0.3 — Actions.** ✅ Playback, queue and the second PC done; the installer sets up Ollama and the tool-capable model.
 - **v0.4 — Extensibility.** 🚧 3 skills and settings (data only) in the web UI; documented skill format and examples still missing.
 - **v0.5 — Tutorial.** Complete setup guide, written for people starting from zero, plus `docs/`.
 
