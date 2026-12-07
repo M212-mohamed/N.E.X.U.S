@@ -91,7 +91,7 @@ What the code uses today.
 | Speech to text | `faster-whisper` (`tiny`/`base`/`small`) | Runs offline on CPU |
 | Text to speech | Piper (`it_IT-paola-medium`) | Light, natural enough for short replies |
 | Wake word | Matching on the transcript, primed with example commands | Works with any phrase, no model to train |
-| Local model | Ollama + Qwen3 (0.6b on the Celeron, 27B with more RAM), native `/api/chat` with `tools` | Native tool calling; thinking off to keep voice latency low |
+| Local model | Ollama + Qwen3 (1.7b on the Celeron, 27B with more RAM), native `/api/chat` with `tools` | Native tool calling; thinking off to keep voice latency low |
 | Web UI | One HTML page, vanilla JS | Nothing to build, works from any device on the LAN |
 | Playback | `yt-dlp` | Finds the audio and downloads it once; the browser plays the file |
 | Sites / media | `webbrowser` when a display exists | On a headless box the agent gives the link instead |
@@ -100,7 +100,7 @@ What the code uses today.
 
 - A mini server always on, headless is fine: mini PC, Raspberry Pi 4/5, old laptop, Debian.
 - For voice: a USB microphone and a speaker (or use the 🔊 button and listen from the browser).
-- Model: the config is tuned for an ASUS Celeron 2.0 GHz / 4 GB: `qwen3:0.6b`, 523 MB. With more RAM you can move up to `qwen3:8b` (5.2 GB) or `qwen3.8:27b` (~18 GB, ~24 GB RAM).
+- Model: the config is tuned for an ASUS Celeron 2.0 GHz / 4 GB: `qwen3:1.7b`, 1.4 GB. With more RAM you can move up to `qwen3:8b` (5.2 GB) or `qwen3.8:27b` (~18 GB, ~24 GB RAM).
 - On 4 GB: add 2 GB of swap and keep a single loaded model (`OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1`). On a Celeron free-form answers take a few seconds; short commands stay instant.
 
 ## Getting started
@@ -120,7 +120,7 @@ uvicorn server.main:app --host 0.0.0.0 --port 3000
 Open `http://localhost:3000` (use the server's IP address from other devices on the network). The short commands work right away; free-form conversation needs the local model:
 
 ```bash
-ollama pull qwen3:0.6b   # 523 MB: the reasonable ceiling on 4 GB of RAM
+ollama pull qwen3:1.7b   # 1.4 GB: the most that fits comfortably in 4 GB of RAM
 ollama serve
 ```
 

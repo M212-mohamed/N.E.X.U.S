@@ -17,11 +17,11 @@ class Config:
     host: str = "0.0.0.0"
     port: int = 3000
     llm_base_url: str = "http://localhost:11434"
-    llm_model: str = "qwen3:0.6b"
+    llm_model: str = "qwen3:1.7b"
     llm_think: bool = False
     llm_num_ctx: int = 4096
     llm_num_thread: int = 0
-    llm_num_predict: int = 256
+    llm_num_predict: int = 192
     llm_timeout: float = 300.0
     language: str = "it"
     voice_enabled: bool = False

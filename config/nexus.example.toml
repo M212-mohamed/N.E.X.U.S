@@ -9,16 +9,17 @@ port = 3000
 [llm]
 # Modello locale servito da Ollama (https://ollama.com).
 base_url = "http://localhost:11434"
-# Tarato sul mini server ASUS (Celeron 2.0 GHz, 4 GB di RAM): 523 MB.
+# Tarato sul mini server ASUS (Celeron 2.0 GHz, 4 GB di RAM): 1.4 GB.
+# È il modello più piccolo che regge bene il tool calling restando nei 4 GB.
 # Con una macchina più potente puoi salire, per esempio "qwen3:8b" (5.2 GB)
 # oppure "qwen3.8:27b" (~18 GB, servono ~24 GB di RAM).
-model = "qwen3:0.6b"
+model = "qwen3:1.7b"
 # Qwen può "pensare" prima di rispondere: spento perché la voce aspetterebbe.
 think = false
 # Contesto della conversazione, in token.
 num_ctx = 4096
 # Token massimi per risposta: su una CPU lenta meglio risposte corte.
-num_predict = 256
+num_predict = 192
 # Thread della CPU usati da Ollama. 0 = automatico; su un dual-core metti 2.
 num_thread = 0
 # Secondi di attesa prima di dichiarare Ollama non raggiungibile.
