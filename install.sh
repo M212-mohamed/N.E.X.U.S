@@ -164,6 +164,18 @@ if [ "$WITH_VOICE" = 1 ]; then
         echo "Installo alsa-utils (arecord, aplay, alsamixer)…"
         apt_install alsa-utils || warn_pkg alsa-utils
     fi
+    if command -v arecord >/dev/null 2>&1; then
+        if arecord -l 2>/dev/null | grep -q '^card '; then
+            echo "Microfono: scheda audio rilevata."
+        else
+            echo "Microfono: nessuna scheda rilevata (arecord -l)." >&2
+        fi
+        if aplay -l 2>/dev/null | grep -q '^card '; then
+            echo "Cassa: scheda audio rilevata."
+        else
+            echo "Cassa: nessuna scheda rilevata (aplay -l)." >&2
+        fi
+    fi
     TARGET_USER="${SUDO_USER:-$(id -un)}"
     if id -nG "$TARGET_USER" 2>/dev/null | grep -qw audio; then
         :
