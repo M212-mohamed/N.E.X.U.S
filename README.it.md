@@ -56,7 +56,7 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 | Secondo PC | Client Linux/Windows/macOS e coda di comandi sul server | ✅ costruito, mai provato su un secondo PC reale |
 | Richieste libere | Tutto ciò che non è un comando noto va al modello locale, che può chiamare le skill | 🚧 serve Ollama con `qwen3:1.7b` |
 | Skill | Piccoli moduli con nome, descrizione e funzione `run()` | ✅ 3 skill, registro pronto |
-| Configurazione | Un file TOML: server, modello, voce, media | 🚧 si modifica a mano |
+| Configurazione | Un file TOML: server, modello, voce, media | ✅ default già pronti; il file serve solo per personalizzare |
 | Impostazioni nella UI | Il ⚙ cancella cronologia chat e cache audio quando decidi tu | ✅ |
 | Cronologia conversazioni | Tenuta in locale, solo in memoria, cancellabile dalle impostazioni | ✅ |
 
