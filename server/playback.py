@@ -120,6 +120,33 @@ def media_type(path: Path) -> str:
     return TYPES.get(path.suffix.lower(), "application/octet-stream")
 
 
+def cache_stats() -> dict[str, int]:
+    """Quanti file ci sono nella cache audio e quanto occupano."""
+    files = 0
+    size = 0
+    if CACHE.exists():
+        for path in CACHE.iterdir():
+            if path.is_file():
+                files += 1
+                size += path.stat().st_size
+    return {"files": files, "bytes": size}
+
+
+def clear_cache() -> dict[str, int]:
+    """Svuota la cache audio e ferma il player. Restituisce cosa ha rimosso."""
+    global _LAST, _INDEX, _PLAYING
+    stats = cache_stats()
+    if CACHE.exists():
+        for path in CACHE.iterdir():
+            if path.is_file():
+                path.unlink(missing_ok=True)
+    _LAST = None
+    _QUEUE.clear()
+    _INDEX = -1
+    _PLAYING = False
+    return stats
+
+
 def _friendly(exc: Exception) -> str:
     text = str(exc)
     if "Sign in to confirm" in text or "bot" in text.lower():

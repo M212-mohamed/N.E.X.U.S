@@ -172,6 +172,22 @@ def media_audio(name: str) -> FileResponse:
     )
 
 
+@app.get("/api/settings")
+def settings_info() -> dict[str, object]:
+    return {
+        "model": config.llm_model,
+        "media_enabled": config.media_enabled,
+        "voice_enabled": config.voice_enabled,
+        "history": len(agent.history),
+        "cache": playback.cache_stats(),
+    }
+
+
+@app.post("/api/media/clear")
+def media_clear() -> dict[str, object]:
+    return {"message": "Cache audio svuotata.", **playback.clear_cache()}
+
+
 @app.get("/api/voice")
 def voice_status() -> dict[str, object]:
     listener = getattr(app.state, "listener", None)

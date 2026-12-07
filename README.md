@@ -53,8 +53,9 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 | Media intents | Opens sites (domains too), searches Spotify and plays a track in the browser (server-side download) | ✅ v0.4 — downloads still subject to YouTube's anti-bot block |
 | Free-form requests | Anything that is not a known command goes to the local model, which can call the skills | 🚧 built, needs a model with tool support |
 | Skills | Small modules with a name, a description and a `run()` function | 🚧 3 skills, registry in place |
-| Configuration | One TOML file: server, model, voice, media | 🚧 no settings UI yet |
+| Configuration | One TOML file: server, model, voice, media | 🚧 edited by hand; the UI only manages data |
 | Conversation history | Kept locally per session | 🚧 in memory only |
+| Data | From the web UI (⚙) you clear chat history and audio cache when you decide | ✅ |
 
 ## How it works
 
@@ -127,7 +128,7 @@ cp config/nexus.example.toml config/nexus.toml
 uvicorn server.main:app --host 0.0.0.0 --port 3000
 ```
 
-Open `http://localhost:3000` (use the server's IP address from other devices on the network). The short commands work right away; free-form conversation needs the local model:
+Open `http://localhost:3000` (use the server's IP address from other devices on the network). The ⚙ button in the header opens the settings: from there you clear chat history and audio cache whenever you want. The short commands work right away; free-form conversation needs the local model:
 
 ```bash
 ollama pull qwen3:1.7b   # 1.4 GB: the most that fits comfortably in 4 GB of RAM

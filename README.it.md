@@ -53,8 +53,9 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 | Intenzioni media | Apre siti (anche per dominio), cerca su Spotify e riproduce un brano nel browser (download sul server) | ✅ v0.4 — il download resta soggetto al blocco anti-bot di YouTube |
 | Richieste libere | Tutto ciò che non è un comando noto va al modello locale, che può chiamare le skill | 🚧 fatto, serve un modello con supporto ai tool |
 | Skill | Piccoli moduli con nome, descrizione e funzione `run()` | 🚧 3 skill, registro pronto |
-| Configurazione | Un file TOML: server, modello, voce, media | 🚧 nessuna UI impostazioni |
+| Configurazione | Un file TOML: server, modello, voce, media | 🚧 si modifica a mano; la UI gestisce solo i dati |
 | Cronologia conversazioni | Tenuta in locale per sessione | 🚧 solo in memoria |
+| Dati | Dalla web UI (⚙) cancelli cronologia chat e cache audio quando decidi tu | ✅ |
 
 ## Come funziona
 
@@ -127,7 +128,7 @@ cp config/nexus.example.toml config/nexus.toml
 uvicorn server.main:app --host 0.0.0.0 --port 3000
 ```
 
-Apri `http://localhost:3000` (dagli altri dispositivi usa l'IP del server). I comandi brevi funzionano subito; per la conversazione libera serve il modello locale:
+Apri `http://localhost:3000` (dagli altri dispositivi usa l'IP del server). L'ingranaggio ⚙ in alto apre le impostazioni: da lì cancelli cronologia e cache audio quando vuoi. I comandi brevi funzionano subito; per la conversazione libera serve il modello locale:
 
 ```bash
 ollama pull qwen3:1.7b   # 1,4 GB: il massimo che sta comodo su 4 GB di RAM

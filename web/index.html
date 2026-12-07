@@ -36,8 +36,8 @@
       header { display: flex; align-items: baseline; gap: 10px; }
       h1 { font-size: 20px; margin: 0; letter-spacing: 0.16em; }
       header span { color: var(--muted); font-size: 12px; }
+      .actions { margin-left: auto; display: flex; gap: 6px; }
       .sound {
-        margin-left: auto;
         background: transparent;
         border: 1px solid var(--line);
         border-radius: 999px;
@@ -90,6 +90,32 @@
         border-radius: 999px;
         font-size: 13px;
       }
+      dialog {
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 18px;
+        width: min(92vw, 420px);
+      }
+      dialog::backdrop { background: rgba(4, 7, 12, 0.6); }
+      dialog h2 { margin: 0 0 4px; font-size: 17px; }
+      dialog .hint { margin: 0 0 8px; }
+      .setting {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 0;
+        border-top: 1px solid var(--line);
+      }
+      .setting .meta { margin: 2px 0 0; }
+      .danger {
+        background: transparent;
+        border: 1px solid #6b2b2b;
+        color: #ff9b9b;
+        padding: 8px 12px;
+      }
     </style>
   </head>
   <body>
@@ -98,7 +124,10 @@
         <h1>N.E.X.U.S</h1>
         <span>v0.1 · mini server</span>
         <span id="voice" title="">voce: spenta</span>
-        <button id="sound" type="button" class="sound" title="Ripeti ad alta voce le risposte">🔇</button>
+        <div class="actions">
+          <button id="settingsBtn" type="button" class="sound" title="Impostazioni">⚙</button>
+          <button id="sound" type="button" class="sound" title="Ripeti ad alta voce le risposte">🔇</button>
+        </div>
       </header>
 
       <div id="log">
@@ -118,6 +147,34 @@
         <input id="input" placeholder="Scrivi a N.E.X.U.S…" maxlength="2000" />
         <button id="send" type="submit">Invia</button>
       </form>
+
+      <dialog id="settingsPanel">
+        <h2>Impostazioni</h2>
+        <p class="hint">La cronologia resta in memoria finché non la cancelli tu.</p>
+        <div class="setting">
+          <div>
+            <strong>Cronologia chat</strong>
+            <div class="meta" id="historyInfo">—</div>
+          </div>
+          <button type="button" id="clearHistory" class="danger">Cancella</button>
+        </div>
+        <div class="setting">
+          <div>
+            <strong>Cache audio</strong>
+            <div class="meta" id="cacheInfo">—</div>
+          </div>
+          <button type="button" id="clearCache" class="danger">Svuota</button>
+        </div>
+        <div class="setting">
+          <div>
+            <strong>Modello</strong>
+            <div class="meta" id="modelInfo">—</div>
+          </div>
+        </div>
+        <form method="dialog">
+          <button type="submit">Chiudi</button>
+        </form>
+      </dialog>
     </main>
 
     <script>
@@ -125,7 +182,7 @@
       const form = document.getElementById("form");
       const input = document.getElementById("input");
       const send = document.getElementById("send");
-      const hint = document.getElementById("hint");
+      let hint = document.getElementById("hint");
 
       const labels = { rules: "regole", model: "modello locale", offline: "modello non raggiungibile" };
       const voiceLabels = {
@@ -243,6 +300,85 @@
           voiceLabel.textContent = "voce: offline";
         }
       }
+
+      const settingsBtn = document.getElementById("settingsBtn");
+      const settingsPanel = document.getElementById("settingsPanel");
+      const historyInfo = document.getElementById("historyInfo");
+      const cacheInfo = document.getElementById("cacheInfo");
+      const modelInfo = document.getElementById("modelInfo");
+
+      function formatBytes(bytes) {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + " KB";
+        return (bytes / (1024 * 1024)).toFixed(1).replace(".", ",") + " MB";
+      }
+
+      async function loadSettings() {
+        try {
+          const res = await fetch("/api/settings");
+          const data = await res.json();
+          historyInfo.textContent = data.history
+            ? data.history + " messaggi in memoria"
+            : "vuota";
+          cacheInfo.textContent = data.cache.files
+            ? data.cache.files + " file · " + formatBytes(data.cache.bytes)
+            : "vuota";
+          modelInfo.textContent =
+            data.model + (data.media_enabled ? " · media attivi" : " · media spenti");
+        } catch (_) {
+          historyInfo.textContent = "non disponibile";
+          cacheInfo.textContent = "non disponibile";
+          modelInfo.textContent = "non disponibile";
+        }
+      }
+
+      function resetLog() {
+        if (playerEl) {
+          playerEl.pause();
+          playerEl.remove();
+          playerEl = null;
+          playerSrc = "";
+        }
+        log.replaceChildren();
+        hint = document.createElement("div");
+        hint.className = "hint";
+        hint.id = "hint";
+        hint.textContent = "Cronologia cancellata. Scrivimi cosa vuoi fare.";
+        log.appendChild(hint);
+      }
+
+      settingsBtn.addEventListener("click", () => {
+        loadSettings();
+        settingsPanel.showModal();
+      });
+
+      document.getElementById("clearHistory").addEventListener("click", async () => {
+        if (!confirm("Cancellare la cronologia della chat? Non si può annullare.")) return;
+        try {
+          await fetch("/api/reset", { method: "POST" });
+          resetLog();
+          await loadSettings();
+        } catch (err) {
+          window.alert("Non riesco a cancellare la cronologia: " + err.message);
+        }
+      });
+
+      document.getElementById("clearCache").addEventListener("click", async () => {
+        if (!confirm("Svuotare la cache audio? I brani andranno scaricati di nuovo.")) return;
+        try {
+          const res = await fetch("/api/media/clear", { method: "POST" });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          if (playerEl) {
+            playerEl.pause();
+            playerEl.remove();
+            playerEl = null;
+            playerSrc = "";
+          }
+          await loadSettings();
+        } catch (err) {
+          window.alert("Non riesco a svuotare la cache: " + err.message);
+        }
+      });
 
       form.addEventListener("submit", (event) => {
         event.preventDefault();
