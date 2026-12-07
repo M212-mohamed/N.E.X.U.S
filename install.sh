@@ -11,6 +11,7 @@
 #   --no-media     non installare il playback (yt-dlp, ffmpeg)
 #   --no-model     non scaricare il modello Ollama
 #   --no-ollama    non provare a installare Ollama
+#   --agent-skills installa le skill per gli agenti di coding (npx)
 #   --help         mostra questo aiuto
 set -euo pipefail
 
@@ -21,6 +22,7 @@ WITH_VOICE=1
 WITH_MEDIA=1
 WITH_MODEL=1
 WITH_OLLAMA=1
+WITH_AGENT_SKILLS=0
 
 usage() {
     cat <<'EOF'
@@ -32,6 +34,7 @@ Uso: install.sh [opzioni]
   --no-media     non installare il playback (yt-dlp, ffmpeg)
   --no-model     non scaricare il modello Ollama
   --no-ollama    non provare a installare Ollama
+  --agent-skills installa le skill per gli agenti di coding (npx)
   --help         mostra questo aiuto
 EOF
 }
@@ -45,6 +48,7 @@ while [ $# -gt 0 ]; do
         --no-media) WITH_MEDIA=0; shift ;;
         --no-model) WITH_MODEL=0; shift ;;
         --no-ollama) WITH_OLLAMA=0; shift ;;
+        --agent-skills) WITH_AGENT_SKILLS=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "opzione sconosciuta: $1 (prova --help)" >&2; exit 1 ;;
     esac
@@ -188,6 +192,22 @@ if [ "$WITH_MODEL" = 1 ] && command -v ollama >/dev/null 2>&1; then
             echo "Pull non riuscito: avvia «ollama serve» e riprova con «ollama pull qwen3:1.7b»." >&2
         }
     }
+fi
+
+if [ "$WITH_AGENT_SKILLS" = 1 ]; then
+    if ! command -v npx >/dev/null 2>&1; then
+        echo "Installo Node.js e npm per npx…"
+        apt_install nodejs npm || warn_pkg "nodejs npm"
+    fi
+    if command -v npx >/dev/null 2>&1; then
+        echo "Installo le skill per gli agenti di coding…"
+        npx --yes skills add jparkerweb/ai-assist-skills -g --all || {
+            echo "Skill non installate: riprova con «npx skills add jparkerweb/ai-assist-skills -g --all»." >&2
+        }
+    else
+        echo "npx non disponibile: installa Node.js e poi esegui:"
+        echo "  npx skills add jparkerweb/ai-assist-skills -g --all"
+    fi
 fi
 
 echo
