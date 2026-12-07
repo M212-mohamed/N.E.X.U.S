@@ -3,31 +3,36 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/M212-mohamed/N.E.X.U.S/main/install.sh | bash
 #
-# Con la pipe le opzioni si passano così: bash -s -- --voice --media
-#   --dir DIR     cartella di installazione (default: ~/nexus)
-#   --ref REF     branch o tag da scaricare (default: main)
-#   --repo REPO   repository GitHub (default: M212-mohamed/N.E.X.U.S)
-#   --voice       installa anche le dipendenze della voce
-#   --media       installa anche le dipendenze del playback
-#   --no-model    non scarica il modello Ollama
+# Con la pipe le opzioni si passano così: bash -s -- --no-voice
+#   --dir DIR      cartella di installazione (default: ~/nexus)
+#   --ref REF      branch o tag da scaricare (default: main)
+#   --repo REPO    repository GitHub (default: M212-mohamed/N.E.X.U.S)
+#   --no-voice     non installare la voce (faster-whisper, Piper, PortAudio)
+#   --no-media     non installare il playback (yt-dlp, ffmpeg)
+#   --no-model     non scaricare il modello Ollama
+#   --no-ollama    non provare a installare Ollama
+#   --help         mostra questo aiuto
 set -euo pipefail
 
 REPO="M212-mohamed/N.E.X.U.S"
 REF="main"
 DIR="${HOME}/nexus"
-WITH_VOICE=0
-WITH_MEDIA=0
+WITH_VOICE=1
+WITH_MEDIA=1
 WITH_MODEL=1
+WITH_OLLAMA=1
 
 usage() {
     cat <<'EOF'
 Uso: install.sh [opzioni]
-  --dir DIR     cartella di installazione (default: ~/nexus)
-  --ref REF     branch o tag da scaricare (default: main)
-  --repo REPO   repository GitHub (default: M212-mohamed/N.E.X.U.S)
-  --voice       installa anche le dipendenze della voce
-  --media       installa anche le dipendenze del playback
-  --no-model    non scarica il modello Ollama
+  --dir DIR      cartella di installazione (default: ~/nexus)
+  --ref REF      branch o tag da scaricare (default: main)
+  --repo REPO    repository GitHub (default: M212-mohamed/N.E.X.U.S)
+  --no-voice     non installare la voce (faster-whisper, Piper, PortAudio)
+  --no-media     non installare il playback (yt-dlp, ffmpeg)
+  --no-model     non scaricare il modello Ollama
+  --no-ollama    non provare a installare Ollama
+  --help         mostra questo aiuto
 EOF
 }
 
@@ -36,9 +41,10 @@ while [ $# -gt 0 ]; do
         --dir) DIR="${2:?manca il valore di --dir}"; shift 2 ;;
         --ref) REF="${2:?manca il valore di --ref}"; shift 2 ;;
         --repo) REPO="${2:?manca il valore di --repo}"; shift 2 ;;
-        --voice) WITH_VOICE=1; shift ;;
-        --media) WITH_MEDIA=1; shift ;;
+        --no-voice) WITH_VOICE=0; shift ;;
+        --no-media) WITH_MEDIA=0; shift ;;
         --no-model) WITH_MODEL=0; shift ;;
+        --no-ollama) WITH_OLLAMA=0; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "opzione sconosciuta: $1 (prova --help)" >&2; exit 1 ;;
     esac
@@ -56,6 +62,46 @@ need python3
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' || {
     echo "Serve Python 3.11 o superiore." >&2
     exit 1
+}
+
+# Root o sudo disponibile. Con un terminale interattivo chiede la password una
+# volta sola (sudo legge da /dev/tty, quindi funziona anche con la pipe);
+# senza terminale non blocca l'installazione e stampa i comandi.
+SUDO=0
+if [ "$(id -u)" = "0" ]; then
+    SUDO=1
+elif command -v sudo >/dev/null 2>&1; then
+    if sudo -n true 2>/dev/null; then
+        SUDO=1
+    elif [ -t 1 ] && [ -r /dev/tty ]; then
+        echo "Per ffmpeg, PortAudio e Ollama serve la password di sudo (una volta sola)."
+        if sudo -v; then
+            SUDO=1
+        fi
+    fi
+fi
+
+as_root() {
+    if [ "$(id -u)" = "0" ]; then
+        "$@"
+    elif [ "$SUDO" = 1 ]; then
+        sudo "$@"
+    else
+        return 1
+    fi
+}
+
+# Debian/Ubuntu: prova a installare i pacchetti di sistema, altrimenti spiega.
+apt_install() {
+    command -v apt-get >/dev/null 2>&1 || return 1
+    as_root apt-get install -y "$@" >/dev/null 2>&1 && return 0
+    as_root apt-get update >/dev/null 2>&1 || return 1
+    as_root apt-get install -y "$@" >/dev/null 2>&1
+}
+
+warn_pkg() {
+    echo "Pacchetto di sistema mancante: $*" >&2
+    echo "  sudo apt-get install -y $*" >&2
 }
 
 if [ -e "$DIR" ] && [ -n "$(ls -A "$DIR" 2>/dev/null)" ]; then
@@ -78,37 +124,74 @@ SRC="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
 }
 cp -a "$SRC/." "$DIR/"
 
-echo "Creo la venv e installo le dipendenze…"
-python3 -m venv "$DIR/.venv"
-"$DIR/.venv/bin/pip" install --quiet --disable-pip-version-check -r "$DIR/requirements.txt"
-if [ "$WITH_VOICE" = 1 ]; then
-    "$DIR/.venv/bin/pip" install --quiet --disable-pip-version-check -r "$DIR/requirements-voice.txt"
+if ! python3 -c 'import venv, ensurepip' >/dev/null 2>&1; then
+    echo "Installo python3-venv…"
+    apt_install python3-venv || warn_pkg python3-venv
 fi
+echo "Creo la venv…"
+python3 -m venv "$DIR/.venv" || {
+    echo "Non riesco a creare la venv: serve python3-venv (sudo apt install python3-venv)." >&2
+    exit 1
+}
+
+echo "Installo le dipendenze di base…"
+"$DIR/.venv/bin/pip" install --quiet --disable-pip-version-check -r "$DIR/requirements.txt"
+
 if [ "$WITH_MEDIA" = 1 ]; then
+    echo "Installo il playback (yt-dlp)…"
     "$DIR/.venv/bin/pip" install --quiet --disable-pip-version-check -r "$DIR/requirements-media.txt"
+    if ! command -v ffmpeg >/dev/null 2>&1; then
+        echo "Installo ffmpeg…"
+        apt_install ffmpeg || warn_pkg ffmpeg
+    fi
+fi
+
+if [ "$WITH_VOICE" = 1 ]; then
+    echo "Installo la voce (faster-whisper, Piper, sounddevice)…"
+    "$DIR/.venv/bin/pip" install --quiet --disable-pip-version-check -r "$DIR/requirements-voice.txt"
+    if ! "$DIR/.venv/bin/python" -c 'import sounddevice' >/dev/null 2>&1; then
+        echo "Installo PortAudio…"
+        apt_install libportaudio2 || warn_pkg libportaudio2
+        if ! "$DIR/.venv/bin/python" -c 'import sounddevice' >/dev/null 2>&1; then
+            echo "sounddevice non trova PortAudio: la voce sul server resterà spenta." >&2
+        fi
+    fi
+    if [ ! -f "$DIR/models/piper/it_IT-paola-medium.onnx" ]; then
+        echo "Scarico la voce Piper it_IT-paola-medium…"
+        ( cd "$DIR" && .venv/bin/python -m voice.tts --download it_IT-paola-medium ) || {
+            echo "Voce Piper non scaricata: riprova con «python -m voice.tts --download»." >&2
+        }
+    fi
 fi
 
 if [ ! -f "$DIR/config/nexus.toml" ]; then
     cp "$DIR/config/nexus.example.toml" "$DIR/config/nexus.toml"
 fi
 
-if [ "$WITH_MODEL" = 1 ]; then
-    if command -v ollama >/dev/null 2>&1; then
-        echo "Scarico il modello qwen3:1.7b…"
+if [ "$WITH_OLLAMA" = 1 ] && ! command -v ollama >/dev/null 2>&1; then
+    if as_root true 2>/dev/null; then
+        echo "Installo Ollama…"
+        curl -fsSL https://ollama.com/install.sh | as_root sh || {
+            echo "Installazione di Ollama non riuscita: falla a mano con «curl -fsSL https://ollama.com/install.sh | sh»." >&2
+        }
+    else
+        echo "Ollama non è installato: per installarlo servono root o sudo senza password."
+        echo "  curl -fsSL https://ollama.com/install.sh | sh"
+    fi
+fi
+
+if [ "$WITH_MODEL" = 1 ] && command -v ollama >/dev/null 2>&1; then
+    echo "Scarico il modello qwen3:1.7b…"
+    ollama pull qwen3:1.7b || {
+        sleep 3
         ollama pull qwen3:1.7b || {
             echo "Pull non riuscito: avvia «ollama serve» e riprova con «ollama pull qwen3:1.7b»." >&2
         }
-    else
-        echo "Ollama non è installato: le richieste libere restano spente finché non lo installi."
-        echo "  curl -fsSL https://ollama.com/install.sh | sh"
-        echo "  ollama pull qwen3:1.7b"
-    fi
+    }
 fi
 
 echo
 echo "N.E.X.U.S è in $DIR"
 echo "Avvio:  cd \"$DIR\" && .venv/bin/uvicorn server.main:app --host 0.0.0.0 --port 3000"
 echo "Poi apri http://localhost:3000 (dagli altri dispositivi usa l'IP del server)."
-if [ "$WITH_VOICE" = 0 ]; then
-    echo "Voce e playback restano spenti: rilancia con --voice / --media, oppure installa da requirements-*.txt."
-fi
+echo "La voce resta spenta finché non metti enabled = true in config/nexus.toml."

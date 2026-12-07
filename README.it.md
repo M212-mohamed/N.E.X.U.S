@@ -113,7 +113,7 @@ Un comando, senza clonare niente:
 curl -fsSL https://raw.githubusercontent.com/M212-mohamed/N.E.X.U.S/main/install.sh | bash
 ```
 
-Installa in `~/nexus`: scarica il progetto, crea la venv, mette le dipendenze e prepara `config/nexus.toml`. Con la pipe le opzioni si passano così: `curl … | bash -s -- --voice --media` (`--dir`, `--ref`, `--no-model`, vedi `--help`). Se Ollama non c'è, lo script stampa il comando per installarlo.
+Installa in `~/nexus` tutto quello che serve: progetto, venv, dipendenze di base, playback (yt-dlp + ffmpeg), voce (faster-whisper, Piper e la voce italiana), `config/nexus.toml`, Ollama e `qwen3:1.7b`. Se hai sudo chiede la password una volta sola per i pacchetti di sistema; senza permessi stampa i comandi esatti. Con la pipe le opzioni si passano così: `curl … | bash -s -- --no-voice` (`--no-media`, `--no-model`, `--no-ollama`, `--dir`, `--ref`, vedi `--help`).
 
 ### A mano
 
