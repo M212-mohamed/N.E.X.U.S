@@ -117,7 +117,7 @@ One command, no clone:
 curl -fsSL https://raw.githubusercontent.com/M212-mohamed/N.E.X.U.S/main/install.sh | bash
 ```
 
-It installs everything needed into `~/nexus`: the project, the venv, the base dependencies, playback (yt-dlp + ffmpeg), voice (faster-whisper, Piper and the Italian voice), `config/nexus.toml`, Ollama and `qwen3:1.7b`. If sudo is available it asks for the password once for the system packages; without permissions it prints the exact commands. Through the pipe, pass options like this: `curl … | bash -s -- --no-voice` (`--no-media`, `--no-model`, `--no-ollama`, `--dir`, `--ref`, see `--help`).
+It installs everything needed into `~/nexus`: the project, the venv, the base dependencies, playback (yt-dlp + ffmpeg), voice (faster-whisper, Piper and the Italian voice), `config/nexus.toml` with voice already enabled, the speech model, the audio group, Ollama and `qwen3:1.7b`. A new login is needed after the install for the audio group. If sudo is available it asks for the password once for the system packages; without permissions it prints the exact commands. Through the pipe, pass options like this: `curl … | bash -s -- --no-voice` (`--no-media`, `--no-model`, `--no-ollama`, `--dir`, `--ref`, see `--help`).
 
 ### By hand
 
@@ -166,6 +166,8 @@ stt_model = "tiny"
 tts_enabled = true
 tts_voice = "it_IT-riccardo-x_low"
 ```
+
+These are the values `install.sh` writes into a new `config/nexus.toml`; if the file already existed, set them by hand.
 
 The default voice is male (Riccardo, 16 kHz). If you prefer the female one, more natural but medium quality: `tts_voice = "it_IT-paola-medium"`, downloaded with `--download it_IT-paola-medium`.
 

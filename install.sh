@@ -160,6 +160,18 @@ if [ "$WITH_VOICE" = 1 ]; then
             echo "sounddevice non trova PortAudio: la voce sul server resterà spenta." >&2
         fi
     fi
+    if ! command -v arecord >/dev/null 2>&1; then
+        echo "Installo alsa-utils (arecord, aplay, alsamixer)…"
+        apt_install alsa-utils || warn_pkg alsa-utils
+    fi
+    TARGET_USER="${SUDO_USER:-$(id -un)}"
+    if id -nG "$TARGET_USER" 2>/dev/null | grep -qw audio; then
+        :
+    elif as_root usermod -aG audio "$TARGET_USER" >/dev/null 2>&1; then
+        echo "Aggiunto $TARGET_USER al gruppo audio: serve un nuovo login per usarlo."
+    else
+        echo "Aggiungi l'utente al gruppo audio: sudo usermod -aG audio $TARGET_USER (poi rilogin)."
+    fi
     if [ ! -f "$DIR/models/piper/it_IT-riccardo-x_low.onnx" ]; then
         echo "Scarico la voce Piper it_IT-riccardo-x_low…"
         ( cd "$DIR" && .venv/bin/python -m voice.tts --download it_IT-riccardo-x_low ) || {
@@ -168,8 +180,49 @@ if [ "$WITH_VOICE" = 1 ]; then
     fi
 fi
 
+CONFIG_CREATED=0
 if [ ! -f "$DIR/config/nexus.toml" ]; then
     cp "$DIR/config/nexus.example.toml" "$DIR/config/nexus.toml"
+    CONFIG_CREATED=1
+fi
+
+if [ "$CONFIG_CREATED" = 1 ] && [ "$WITH_VOICE" = 1 ]; then
+    python3 - "$DIR/config/nexus.toml" <<'PY'
+import sys
+
+path = sys.argv[1]
+lines = open(path, encoding="utf-8").read().splitlines()
+section = ""
+out = []
+for line in lines:
+    stripped = line.strip()
+    if stripped.startswith("[") and stripped.endswith("]"):
+        section = stripped[1:-1]
+    if section == "voice":
+        if stripped == "enabled = false":
+            line = "enabled = true"
+        elif stripped == "tts_enabled = false":
+            line = "tts_enabled = true"
+    out.append(line)
+open(path, "w", encoding="utf-8").write("\n".join(out) + "\n")
+PY
+fi
+
+if [ "$WITH_VOICE" = 1 ] && [ -f "$DIR/config/nexus.toml" ]; then
+    STT_MODEL="$(python3 - "$DIR/config/nexus.toml" <<'PY'
+import sys, tomllib
+
+try:
+    data = tomllib.load(open(sys.argv[1], "rb"))
+    print(data.get("voice", {}).get("stt_model", "tiny"))
+except Exception:
+    print("tiny")
+PY
+)"
+    echo "Scarico il modello vocale $STT_MODEL…"
+    ( cd "$DIR" && STT_MODEL="$STT_MODEL" .venv/bin/python -c 'import os; from faster_whisper import WhisperModel; WhisperModel(os.environ["STT_MODEL"], device="cpu", compute_type="int8")' ) || {
+        echo "Modello vocale non scaricato: lo scaricherà al primo avvio." >&2
+    }
 fi
 
 if [ "$WITH_OLLAMA" = 1 ] && ! command -v ollama >/dev/null 2>&1; then
@@ -214,4 +267,10 @@ echo
 echo "N.E.X.U.S è in $DIR"
 echo "Avvio:  cd \"$DIR\" && .venv/bin/uvicorn server.main:app --host 0.0.0.0 --port 3000"
 echo "Poi apri http://localhost:3000 (dagli altri dispositivi usa l'IP del server)."
-echo "La voce resta spenta finché non metti enabled = true in config/nexus.toml."
+if [ "$WITH_VOICE" = 1 ] && [ "$CONFIG_CREATED" = 1 ]; then
+    echo "La voce è già attiva: di' «Nexus, …» davanti al microfono del server."
+elif [ "$WITH_VOICE" = 1 ]; then
+    echo "Voce installata: controlla enabled/tts_enabled in config/nexus.toml."
+else
+    echo "Voce non installata (--no-voice)."
+fi
