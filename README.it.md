@@ -12,7 +12,7 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 "Nexus, metti qualcosa dei Pink Floyd"
 ```
 
-**Stato:** sviluppo iniziale. Costruito e provato: la chat locale, i comandi a regole, il tool calling, la voce in entrata e uscita, il playback. Mai provato su hardware reale: microfono e casse.
+**Stato:** sviluppo iniziale. Costruito e provato: la chat locale, i comandi a regole, il tool calling, la voce in entrata e uscita, il playback, l'installer con curl, il client per il secondo PC. Mai provato su hardware reale: microfono, casse e un secondo PC.
 
 ---
 
@@ -47,15 +47,18 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 
 | Funzione | Descrizione | Stato |
 | --- | --- | --- |
+| Installazione | Un comando `curl … \| bash`: progetto, dipendenze, voce, playback, config e modello | ✅ |
 | Chat web locale | Interfaccia su `http://localhost:3000`, stesso agente del percorso vocale | ✅ v0.1 |
 | Wake word | Ascolta in locale la parola "Nexus", nessun audio inviato fuori | ✅ v0.2 |
 | Speech to text / text to speech | Modelli locali, la conversazione non lascia il server | ✅ STT + TTS |
-| Intenzioni media | Apre siti (anche per dominio), cerca su Spotify e riproduce un brano nel browser (download sul server) | ✅ v0.4 — il download resta soggetto al blocco anti-bot di YouTube |
-| Richieste libere | Tutto ciò che non è un comando noto va al modello locale, che può chiamare le skill | 🚧 fatto, serve un modello con supporto ai tool |
-| Skill | Piccoli moduli con nome, descrizione e funzione `run()` | 🚧 3 skill, registro pronto |
-| Configurazione | Un file TOML: server, modello, voce, media | 🚧 si modifica a mano; la UI gestisce solo i dati |
-| Cronologia conversazioni | Tenuta in locale per sessione | 🚧 solo in memoria |
-| Dati | Dalla web UI (⚙) cancelli cronologia chat e cache audio quando decidi tu | ✅ |
+| Intenzioni media | Apre siti (anche per dominio), cerca e riproduce un brano nel browser (download sul server) | ✅ v0.4 — il download resta soggetto al blocco anti-bot di YouTube |
+| Coda e controlli del player | Pausa, riprendi, avanti, indietro e stop dalla chat e dalla voce | ✅ |
+| Secondo PC | Client Linux/Windows/macOS e coda di comandi sul server | ✅ costruito, mai provato su un secondo PC reale |
+| Richieste libere | Tutto ciò che non è un comando noto va al modello locale, che può chiamare le skill | 🚧 serve Ollama con `qwen3:1.7b` |
+| Skill | Piccoli moduli con nome, descrizione e funzione `run()` | ✅ 3 skill, registro pronto |
+| Configurazione | Un file TOML: server, modello, voce, media | 🚧 si modifica a mano |
+| Impostazioni nella UI | Il ⚙ cancella cronologia chat e cache audio quando decidi tu | ✅ |
+| Cronologia conversazioni | Tenuta in locale, solo in memoria, cancellabile dalle impostazioni | ✅ |
 
 ## Come funziona
 
@@ -274,8 +277,8 @@ nexus/
 
 - **v0.1 — Scheletro.** ✅ Server, config, chat locale, comandi a regole.
 - **v0.2 — Voce.** ✅ Wake word, STT, TTS, risposte parlate (microfono non ancora provato).
-- **v0.3 — Azioni.** 🚧 Playback fatto; tool calling funziona con un modello che lo supporta.
-- **v0.4 — Estendibilità.** Formato delle skill documentato, skill di esempio, impostazioni nella web UI.
+- **v0.3 — Azioni.** 🚧 Playback, coda e secondo PC fatti; le richieste libere aspettano Ollama con un modello per i tool.
+- **v0.4 — Estendibilità.** 🚧 3 skill e impostazioni (solo dati) nella web UI; mancano formato documentato e skill di esempio.
 - **v0.5 — Tutorial.** Guida completa per chi parte da zero, più `docs/`.
 
 ## Contribuire
