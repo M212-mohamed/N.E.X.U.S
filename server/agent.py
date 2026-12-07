@@ -12,7 +12,6 @@ import httpx
 
 from . import playback, remote, skills
 from .config import Config
-from .skills.tv import TvUnavailable
 
 WAKE = re.compile(r"^\s*(?:hey\s+|ok\s+)?n\.?e\.?x\.?u\.?s\b[\s,!:.]*", re.IGNORECASE)
 OPEN = re.compile(r"^(?:apri|aprimi|open)\s+(?P<site>[\wàèéìòù.]+)\s*$", re.IGNORECASE)
@@ -27,68 +26,16 @@ FILLER = re.compile(
     re.IGNORECASE,
 )
 
-TV_WORD = re.compile(r"\b(?:tv|tele|televisore|televisione)\b", re.IGNORECASE)
-POWER = re.compile(
-    r"^(?P<action>accendi|spegni)\s+(?:la\s+)?(?:tv|televisione)$", re.IGNORECASE
-)
-APP_ON_TV = re.compile(r"^(?:apri|aprimi|open|avvia)\s+(?P<app>.+)$", re.IGNORECASE)
 MEDIA = re.compile(
     r"^(?P<action>metti in pausa|pausa|riprendi|riproduci|play|stop|ferma|avanti|indietro|next|previous)$",
     re.IGNORECASE,
 )
-VOLUME_UP = re.compile(
-    r"^(?:alza|aumenta)\s+(?:il\s+)?volume$|^volume\s+(?:su|più)$", re.IGNORECASE
-)
-VOLUME_DOWN = re.compile(
-    r"^(?:abbassa|diminuisci)\s+(?:il\s+)?volume$|^volume\s+(?:giù|meno)$", re.IGNORECASE
-)
-VOLUME_SET = re.compile(
-    r"^(?:metti|porta|imposta)\s+(?:il\s+)?volume\s+(?:a|al)\s+(?P<level>\d{1,3})$"
-    r"|^volume\s+(?P<bare>\d{1,3})$",
-    re.IGNORECASE,
-)
-VOLUME_STEP = re.compile(
-    r"^(?P<dir>alza|aumenta|abbassa|diminuisci)\s+(?:il\s+)?volume\s+di\s+(?P<steps>\d{1,2})$",
-    re.IGNORECASE,
-)
-CHANNEL_STEP = re.compile(
-    r"^(?:il\s+)?canale\s+(?P<dir>successivo|prossimo|precedente|prec)$", re.IGNORECASE
-)
-CHANNEL_NUM = re.compile(
-    r"^(?:vai\s+al\s+|metti\s+(?:il\s+)?)?canale\s+(?P<num>\d{1,3})$", re.IGNORECASE
-)
-INPUT = re.compile(
-    r"^(?:passa|vai|metti|porta|switch)\s+(?:su|a|ad|al|alla|all['’]?|nell['’]?)?\s*"
-    r"(?:l['’]\s*)?(?:ingresso|sorgente|input)?\s*"
-    r"(?P<src>hdmi\s*\d{1,2}|av\s*\d?|antenna|digitale|usb\s*\d?)$",
-    re.IGNORECASE,
-)
-MUTE = re.compile(r"^(?:muto|silenzio|muta)$", re.IGNORECASE)
-UNMUTE = re.compile(r"^(?:togli il muto|smuta)$", re.IGNORECASE)
 TRAILING_PREP = re.compile(r"\s+(?:su|sul|sulla|sullo|in|nella|nel|alla|della)\s*$", re.IGNORECASE)
 REMOTE_WORDS = re.compile(
     r"\b(?:sul|sullo|sulla|al|nel|nella)\s+(?:secondo\s+pc|altro\s+pc|pc|computer|portatile|laptop)\b"
     r"|\b(?:secondo|altro)\s+pc\b",
     re.IGNORECASE,
 )
-LEADING_PREP = re.compile(
-    r"^(?:(?:nella|nello|sulla|sullo|sul|nel|in|alla|della|la|il)\s+)+", re.IGNORECASE
-)
-
-MEDIA_ACTIONS = {
-    "metti in pausa": "pause",
-    "pausa": "pause",
-    "riprendi": "play",
-    "riproduci": "play",
-    "play": "play",
-    "stop": "stop",
-    "ferma": "stop",
-    "avanti": "fast_forward",
-    "next": "fast_forward",
-    "indietro": "rewind",
-    "previous": "rewind",
-}
-
 SYSTEM_PROMPT = (
     "Sei N.E.X.U.S, un assistente self-hosted che gira su un mini server di casa. "
     "Rispondi in {language}, in modo breve e concreto. "
@@ -115,11 +62,6 @@ class Reply:
 
 def _clean(text: str) -> str:
     return WAKE.sub("", text).strip()
-
-
-def _without_tv(text: str) -> str:
-    stripped = re.sub(r"\s+", " ", TV_WORD.sub(" ", text)).strip()
-    return LEADING_PREP.sub("", stripped).strip()
 
 
 def _without_trailing_prep(text: str) -> str:
@@ -158,19 +100,11 @@ class Agent:
     async def _call(self, skill_name: str, args: dict[str, object]) -> str:
         skill = skills.get(skill_name)
         if skill is None:
-            raise TvUnavailable(f"skill «{skill_name}» mancante")
+            raise RuntimeError(f"skill «{skill_name}» mancante")
         result = skill.run(args)
         if inspect.isawaitable(result):
             result = await result
         return str(result)
-
-    async def _tv(self, skill_name: str, args: dict[str, object]) -> Reply:
-        try:
-            return Reply(await self._call(skill_name, args), "rules", skill_name)
-        except TvUnavailable as exc:
-            return Reply(str(exc), "rules")
-        except Exception as exc:
-            return Reply(f"Problema con la TV: {exc}", "rules")
 
     def _mentions_remote(self, command: str) -> bool:
         if self.config.remote_name and re.search(
@@ -248,43 +182,6 @@ class Agent:
         except playback.PlaybackUnavailable as exc:
             return Reply(str(exc), "rules", "media_play")
 
-    async def _tv_control(self, command: str) -> Reply | None:
-        source = INPUT.match(command)
-        if source:
-            wanted = re.sub(r"\s+", " ", source.group("src").strip())
-            return await self._tv("tv_input", {"source": wanted})
-        volume_set = VOLUME_SET.match(command)
-        if volume_set:
-            level = int(volume_set.group("level") or volume_set.group("bare"))
-            return await self._tv("tv_volume", {"action": "set", "level": level})
-        volume_step = VOLUME_STEP.match(command)
-        if volume_step:
-            direction = volume_step.group("dir").lower()
-            action = "raise" if direction in ("alza", "aumenta") else "lower"
-            steps = int(volume_step.group("steps"))
-            return await self._tv("tv_volume", {"action": action, "steps": steps})
-        channel_step = CHANNEL_STEP.match(command)
-        if channel_step:
-            action = "up" if channel_step.group("dir").lower() in ("successivo", "prossimo") else "down"
-            return await self._tv("tv_channel", {"action": action})
-        channel_num = CHANNEL_NUM.match(command)
-        if channel_num:
-            return await self._tv("tv_channel", {"action": "set", "channel": channel_num.group("num")})
-        if MUTE.match(command):
-            return await self._tv("tv_volume", {"action": "mute"})
-        if UNMUTE.match(command):
-            return await self._tv("tv_volume", {"action": "unmute"})
-        if VOLUME_UP.match(command):
-            return await self._tv("tv_volume", {"action": "up"})
-        if VOLUME_DOWN.match(command):
-            return await self._tv("tv_volume", {"action": "down"})
-        media = MEDIA.match(command)
-        if media:
-            action = MEDIA_ACTIONS.get(media.group("action").lower())
-            if action:
-                return await self._tv("tv_media", {"action": action})
-        return None
-
     async def _open_site(self, site: str) -> Reply:
         resolved = skills.media.resolve_site(site)
         if resolved is None:
@@ -295,9 +192,6 @@ class Agent:
         label, url = resolved
         if skills.media.browser_available():
             return Reply(await self._call("open_site", {"site": site}), "rules", "open_site")
-        # La TV apre le sue app, non i siti: vale solo per i nomi noti.
-        if self.config.tv_host and site in skills.media.SITES:
-            return await self._tv("tv_launch", {"app": label})
         return Reply(
             f"Il mini server è headless, quindi non ha un browser da aprire. "
             f"{label} → {url}",
@@ -306,22 +200,7 @@ class Agent:
 
     async def _route(self, command: str) -> Reply | None:
         """Riconosce i comandi brevi. Restituisce None se serve il modello."""
-        power = POWER.match(command)
-        if power:
-            on = power.group("action").lower().startswith("acc")
-            return await self._tv("tv_power", {"action": "on" if on else "off"})
-
-        mentions_tv = bool(TV_WORD.search(command))
-        cleaned = _without_trailing_prep(_without_tv(command)) if mentions_tv else command
-
-        if mentions_tv:
-            bare_power = re.match(r"^(accendi|spegni)$", cleaned, re.IGNORECASE)
-            if bare_power:
-                on = bare_power.group(1).lower() == "accendi"
-                return await self._tv("tv_power", {"action": "on" if on else "off"})
-            app = APP_ON_TV.match(cleaned)
-            if app:
-                return await self._tv("tv_launch", {"app": app.group("app").strip()})
+        cleaned = command
 
         reply = await self._remote_command(command)
         if reply is not None:
@@ -330,29 +209,6 @@ class Agent:
         reply = await self._player_control(cleaned)
         if reply is not None:
             return reply
-
-        # Volume e canale sono parole della TV: vanno riconosciute anche senza
-        # host configurato, così la risposta è «TV non configurata» e non una
-        # ricerca musicale o il modello. I tasti di trasporto (pausa/avanti)
-        # restano legati al player e alla TV solo se questa è configurata.
-        tv_only = any(
-            pattern.match(cleaned)
-            for pattern in (
-                INPUT,
-                VOLUME_SET,
-                VOLUME_STEP,
-                VOLUME_UP,
-                VOLUME_DOWN,
-                MUTE,
-                UNMUTE,
-                CHANNEL_STEP,
-                CHANNEL_NUM,
-            )
-        )
-        if self.config.tv_host or tv_only:
-            reply = await self._tv_control(cleaned)
-            if reply is not None:
-                return reply
 
         match = OPEN.match(cleaned)
         if match:

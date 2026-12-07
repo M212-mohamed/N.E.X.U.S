@@ -71,11 +71,3 @@ max_seconds = 900
 # Il modello locale può chiamare le skill da solo (tool calling).
 # Le azioni marcate come pericolose restano bloccate finché questo è false.
 allow_destructive = false
-
-[tv]
-# TV LG sulla stessa rete. Accoppia una volta (la TV chiede conferma):
-#   python -m skills.tv pair 192.168.1.50
-host = ""
-client_key = ""
-# MAC della TV per accenderla con Wake-on-LAN (lo stampa il comando pair).
-mac = ""

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from . import media, tv
+from . import media
 from .base import Skill
 
 SKILLS: dict[str, Skill] = {
     skill.name: skill
-    for skill in (media.open_site, media.media_play, media.spotify_search, *tv.TV_SKILLS)
+    for skill in (media.open_site, media.media_play, media.spotify_search)
 }
 
 

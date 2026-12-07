@@ -9,10 +9,10 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 ```
 "Nexus, apri Spotify e metti Ice Cube"
 "Nexus, apri YouTube"
-"Nexus, nella TV apri Netflix"
+"Nexus, metti qualcosa dei Pink Floyd"
 ```
 
-**Status:** early development. Built and exercised: the local chat, rule-based commands, tool calling, speech in and out, LG TV control. Not yet run on real hardware: microphone, speakers and the TV itself.
+**Status:** early development. Built and exercised: the local chat, rule-based commands, tool calling, speech in and out, playback. Not yet run on real hardware: microphone and speakers.
 
 ---
 
@@ -27,26 +27,19 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 
 1. **Voice control** — a wake word ("Nexus"), local speech-to-text, an intent router, a spoken reply.
 2. **A local web chat** — a page served by the same mini server, where you type and the agent answers and acts.
-3. **Actions** — it opens sites, searches Spotify, and drives an LG TV over the network: apps, volume, playback, power.
+3. **Actions** — it opens sites, searches and plays music, and sends commands to the second PC.
 
 ## What you can say
 
 | You say | What happens |
 | --- | --- |
-| `Nexus, apri YouTube` | Opens the YouTube app on the TV if configured, otherwise answers with the link |
-| `apri Netflix` / `apri Spotify` | Same: TV app, or the URL on a headless server |
+| `Nexus, apri YouTube` | Opens the site in the browser if a display exists, otherwise answers with the link |
+| `apri Netflix` / `apri Spotify` | Same: site in the browser, or the URL on a headless server |
 | `apri wikipedia.org` | Opens any site on the second PC, or gives the link on a headless server |
 | `apri Spotify e metti Ice Cube` | Downloads the track on the server and plays it in the chat |
 | `metti qualcosa dei Pink Floyd` | Strips the filler, finds "Pink Floyd" and plays it |
 | `cercami i Pink Floyd` | With a model that supports tools: it calls the playback skill itself |
-| `nella TV apri Netflix` | Opens the app on the LG TV |
-| `pausa` / `riprendi` / `avanti` / `stop` | Controls the music player; with nothing playing, the TV |
-| `alza il volume` / `muto` | TV volume |
-| `metti il volume a 30` / `volume 30` | Absolute TV volume |
-| `abbassa il volume di 5` | Five volume steps |
-| `canale successivo` / `canale 5` | Changes the TV channel |
-| `passa a HDMI 1` / `metti l'ingresso HDMI 2` | Switches source, resolving the id from the TV's own input list |
-| `accendi la TV` / `spegni la TV` | Wake-on-LAN and standby |
+| `pausa` / `riprendi` / `avanti` / `stop` | Controls the music player |
 | `apri YouTube sul secondo pc` | Queues the command; the client on that PC opens it |
 | anything else | The local model replies, or calls a skill if one fits |
 
@@ -58,10 +51,9 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 | Wake word | Listens locally for "Nexus", no audio sent anywhere | ✅ v0.2 |
 | Speech to text / text to speech | Local models, the conversation never leaves the server | ✅ STT + TTS |
 | Media intents | Opens sites (domains too), searches Spotify and plays a track in the browser (server-side download) | ✅ v0.4 — downloads still subject to YouTube's anti-bot block |
-| TV intents | LG webOS: open apps, volume (absolute and stepped), next/previous/number channel, input switching (HDMI/AV), play/pause, power on/off | 🚧 built, never run against a real TV |
 | Free-form requests | Anything that is not a known command goes to the local model, which can call the skills | 🚧 built, needs a model with tool support |
-| Skills | Small modules with a name, a description and a `run()` function | 🚧 8 skills, registry in place |
-| Configuration | One TOML file: server, model, voice, TV | 🚧 no settings UI yet |
+| Skills | Small modules with a name, a description and a `run()` function | 🚧 3 skills, registry in place |
+| Configuration | One TOML file: server, model, voice, media | 🚧 no settings UI yet |
 | Conversation history | Kept locally per session | 🚧 in memory only |
 
 ## How it works
@@ -74,7 +66,7 @@ flowchart LR
     WW --> STT[Speech to text]
     STT --> Router{Intent router}
     Chat[Local web chat] --> Router
-    Router -->|known command| Skills[Skills: media, TV]
+    Router -->|known command| Skills[Skills: media]
     Router -->|free-form| LLM[Local model + tools]
     LLM --> Skills
     Skills --> Result[Result]
@@ -83,11 +75,11 @@ flowchart LR
     TTS --> Speaker[Speaker]
 ```
 
-**Intent router.** Short, predictable commands ("apri X", "metti Y", "nella TV apri Z") are handled by explicit rules: instant, no language model needed. Everything else goes to the local model.
+**Intent router.** Short, predictable commands ("apri X", "metti Y", "apri X sul secondo pc") are handled by explicit rules: instant, no language model needed. Everything else goes to the local model.
 
 **Tool calling.** Every skill is also exposed to the model as a tool with a JSON schema. The model picks one, the server executes it and sends the result back, up to three rounds. Skills marked `confirm=True` stay blocked unless `allow_destructive = true`.
 
-**Headless by design.** The server has no browser. `apri YouTube` therefore opens the TV app when a TV is configured, or answers with the link — it never claims to have opened something it did not.
+**Headless by design.** The server has no browser. `apri YouTube` therefore answers with the link — it never claims to have opened something it did not.
 
 ## Stack
 
@@ -101,7 +93,6 @@ What the code uses today.
 | Wake word | Matching on the transcript, primed with example commands | Works with any phrase, no model to train |
 | Local model | Ollama + Qwen3 (0.6b on the Celeron, 27B with more RAM), native `/api/chat` with `tools` | Native tool calling; thinking off to keep voice latency low |
 | Web UI | One HTML page, vanilla JS | Nothing to build, works from any device on the LAN |
-| LG TV | `aiowebostv` (SSAP over WebSocket) | Same library Home Assistant uses |
 | Playback | `yt-dlp` | Finds the audio and downloads it once; the browser plays the file |
 | Sites / media | `webbrowser` when a display exists | On a headless box the agent gives the link instead |
 
@@ -109,7 +100,6 @@ What the code uses today.
 
 - A mini server always on, headless is fine: mini PC, Raspberry Pi 4/5, old laptop, Debian.
 - For voice: a USB microphone and a speaker (or use the 🔊 button and listen from the browser).
-- Optional: an LG webOS TV on the same network, for the TV commands.
 - Model: the config is tuned for an ASUS Celeron 2.0 GHz / 4 GB: `qwen3:0.6b`, 523 MB. With more RAM you can move up to `qwen3:8b` (5.2 GB) or `qwen3.8:27b` (~18 GB, ~24 GB RAM).
 - On 4 GB: add 2 GB of swap and keep a single loaded model (`OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1`). On a Celeron free-form answers take a few seconds; short commands stay instant.
 
@@ -170,28 +160,6 @@ Restart and say **"Nexus, apri YouTube"**. The first start downloads the speech 
 - **Browser playback.** The 🔊 button plays replies in the browser through `POST /api/voice/say`, useful when the server has no speakers.
 - **Without a microphone.** `POST /api/voice/simulate` with `{"text": "Nexus, apri YouTube"}` exercises the same path, and `/api/voice` says why the microphone is unavailable.
 
-### TV (LG, optional)
-
-On the TV enable *Settings → General → Devices → External Devices → TV On With Mobile* (older models: *LG Connect Apps*), then pair once — the TV asks you to confirm on screen:
-
-```bash
-pip install -r requirements-tv.txt
-python -m server.tvctl pair 192.168.1.50
-```
-
-The command prints the block to paste into `config/nexus.toml`:
-
-```toml
-[tv]
-host = "192.168.1.50"
-client_key = "…"
-mac = "AA:BB:CC:DD:EE:FF"
-```
-
-Then say **"Nexus, nella TV apri Netflix"**, "pausa", "alza il volume", "spegni la TV". App names are matched against the TV's own list, so YouTube, Prime Video and Spotify work without hardcoded ids; `python -m server.tvctl apps 192.168.1.50` lists them.
-
-What the TV cannot do: opening Netflix lands on its home screen (picking a title needs the remote), and playback inside an app only reacts to transport commands. Spotify playback cannot be controlled at all without Premium.
-
 ### Playback (optional)
 
 "Metti Ice Cube" downloads the audio **on the server** and the chat plays it with a small player — the sound comes out of the device you are using, which is what you want from a headless box.
@@ -213,7 +181,7 @@ The first request for a track downloads it (a few seconds, a few MB) into `.cach
 - Export the browser cookies to a file and set `cookies_file` if the check keeps coming back.
 - Downloads are for personal use: check YouTube's terms in your country.
 
-While a track is playing the agent understands **`pausa`, `riprendi`, `avanti`, `indietro`, `stop`**: the commands change the player state on the server (`/api/media/state`, `/api/media/control`) and the page follows it every two seconds. When nothing is playing, the same words go to the TV if one is configured.
+While a track is playing the agent understands **`pausa`, `riprendi`, `avanti`, `indietro`, `stop`**: the commands change the player state on the server (`/api/media/state`, `/api/media/control`) and the page follows it every two seconds.
 
 ### Second computer (optional)
 
@@ -269,7 +237,7 @@ nexus/
 │   ├── playback.py      audio search/download, cache, /api/media/audio
 │   ├── remote.py        per-device command queues
 │   ├── config.py        TOML config loading
-│   └── skills/          one module per ability: media, tv (LG webOS)
+│   └── skills/          one module per ability: media
 ├── voice/
 │   ├── wakeword.py      finds "nexus" (and near misses) in the transcript
 │   ├── listener.py      microphone loop: speech, silence, agent
@@ -284,7 +252,6 @@ nexus/
 │   └── nexus.example.toml
 ├── requirements.txt
 ├── requirements-voice.txt
-├── requirements-tv.txt
 ├── requirements-media.txt
 └── README.it.md
 ```
@@ -293,7 +260,7 @@ nexus/
 
 - **v0.1 — Skeleton.** ✅ Server, config, local chat, rule-based commands.
 - **v0.2 — Voice.** ✅ Wake word, STT, TTS, spoken replies (microphone not yet tested).
-- **v0.3 — Actions.** 🚧 LG TV built, playback built; tool calling works with a model that supports it.
+- **v0.3 — Actions.** 🚧 Playback built; tool calling works with a model that supports it.
 - **v0.4 — Extensibility.** Skill format documented, example skills, settings in the web UI.
 - **v0.5 — Tutorial.** Complete setup guide, written for people starting from zero, plus `docs/`.
 
