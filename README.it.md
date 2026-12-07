@@ -107,6 +107,16 @@ Quello che il codice usa oggi.
 
 Serve Python 3.11 o superiore.
 
+Un comando, senza clonare niente:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/M212-mohamed/N.E.X.U.S/main/install.sh | bash
+```
+
+Installa in `~/nexus`: scarica il progetto, crea la venv, mette le dipendenze e prepara `config/nexus.toml`. Con la pipe le opzioni si passano così: `curl … | bash -s -- --voice --media` (`--dir`, `--ref`, `--no-model`, vedi `--help`). Se Ollama non c'è, lo script stampa il comando per installarlo.
+
+### A mano
+
 ```bash
 git clone https://github.com/M212-mohamed/N.E.X.U.S.git
 cd N.E.X.U.S
@@ -250,6 +260,7 @@ nexus/
 │   └── index.html       interfaccia chat locale, senza build
 ├── config/
 │   └── nexus.example.toml
+├── install.sh
 ├── requirements.txt
 ├── requirements-voice.txt
 ├── requirements-media.txt
