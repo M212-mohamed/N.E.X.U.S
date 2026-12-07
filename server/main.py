@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import playback, remote, skills
+from . import camera, playback, remote, skills
 from .agent import Agent
 from .config import load_config
 from voice import pipeline
@@ -35,6 +36,10 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        try:
+            camera.stop_recording()
+        except camera.CameraUnavailable:
+            pass
         if listener is not None:
             listener.stop()
 
@@ -186,6 +191,82 @@ def settings_info() -> dict[str, object]:
 @app.post("/api/media/clear")
 def media_clear() -> dict[str, object]:
     return {"message": "Cache audio svuotata.", **playback.clear_cache()}
+
+
+@app.get("/api/camera/status")
+def camera_status() -> dict[str, object]:
+    return camera.status(config)
+
+
+@app.get("/api/camera/snapshot")
+def camera_snapshot(download: bool = False) -> Response:
+    try:
+        image = camera.snapshot(config)
+    except camera.CameraUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    headers = {"Cache-Control": "no-store"}
+    if download:
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        headers["Content-Disposition"] = f'attachment; filename="nexus-{stamp}.jpg"'
+    return Response(content=image, media_type="image/jpeg", headers=headers)
+
+
+@app.get("/api/camera/stream")
+def camera_stream() -> StreamingResponse:
+    issue = camera.problem(config)
+    if issue:
+        raise HTTPException(status_code=503, detail=issue)
+    try:
+        camera.reserve(config)
+    except camera.CameraUnavailable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return StreamingResponse(
+        camera.stream(config),
+        media_type=f"multipart/x-mixed-replace; boundary={camera.BOUNDARY}",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/api/camera/recordings")
+def camera_recordings() -> dict[str, object]:
+    return {"recordings": camera.recordings()}
+
+
+@app.get("/api/camera/recordings/{name}")
+def camera_recording(name: str) -> FileResponse:
+    path = camera.recording_path(name)
+    if path is None:
+        raise HTTPException(status_code=404, detail="registrazione non trovata")
+    return FileResponse(
+        path,
+        media_type="video/mp4",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
+
+
+@app.delete("/api/camera/recordings/{name}")
+def camera_recording_delete(name: str) -> dict[str, str]:
+    try:
+        message = camera.delete_recording(name)
+    except camera.CameraUnavailable as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"message": message}
+
+
+@app.post("/api/camera/record/start")
+def camera_record_start() -> dict[str, object]:
+    try:
+        return camera.start_recording(config)
+    except camera.CameraUnavailable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/api/camera/record/stop")
+def camera_record_stop() -> dict[str, object]:
+    try:
+        return camera.stop_recording()
+    except camera.CameraUnavailable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get("/api/voice")

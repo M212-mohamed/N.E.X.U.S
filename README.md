@@ -12,7 +12,7 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 "Nexus, metti qualcosa dei Pink Floyd"
 ```
 
-**Status:** early development. Built and exercised: the local chat, rule-based commands, tool calling, speech in and out, playback, the curl installer, the second-PC client. Not yet run on real hardware: microphone, speakers and a second PC.
+**Status:** early development. Built and exercised: the local chat, rule-based commands, tool calling, speech in and out, playback, the curl installer, the second-PC client. Not yet run on real hardware: microphone, speakers, webcam and a second PC.
 
 ---
 
@@ -28,6 +28,7 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 1. **Voice control** — a wake word ("Nexus"), local speech-to-text, an intent router, a spoken reply.
 2. **A local web chat** — a page served by the same mini server, where you type and the agent answers and acts.
 3. **Actions** — it opens sites, searches and plays music, and sends commands to the second PC.
+4. **Camera** — live view, photos and recordings from the mini server's webcam, in the chat.
 
 ## What you can say
 
@@ -53,10 +54,11 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 | Speech to text / text to speech | Local models, the conversation never leaves the server | ✅ STT + TTS |
 | Media intents | Opens sites (domains too), searches and plays a track in the browser (server-side download) | ✅ v0.4 — downloads still subject to YouTube's anti-bot block |
 | Player queue and controls | Pause, resume, next, previous and stop from chat and voice | ✅ |
+| Camera | MJPEG live view, photos and recordings from the server's webcam in the chat | ✅ built, never tried on a real webcam |
 | Second PC | Client for Linux/Windows/macOS and a command queue on the server | ✅ built, never run on a real second PC |
 | Free-form requests | Anything that is not a known command goes to the local model, which can call the skills | ✅ the installer sets up Ollama and `qwen3:1.7b` (with sudo) |
 | Skills | Small modules with a name, a description and a `run()` function | ✅ 3 skills, registry in place |
-| Configuration | One TOML file: server, model, voice, media | ✅ defaults are ready; the file is only for customising |
+| Configuration | One TOML file: server, model, voice, camera, media | ✅ defaults are ready; the file is only for customising |
 | Settings in the UI | The ⚙ clears chat history and audio cache when you decide | ✅ |
 | Conversation history | Kept locally, in memory only, cleared from the settings | ✅ |
 
@@ -99,11 +101,13 @@ What the code uses today.
 | Web UI | One HTML page, vanilla JS | Nothing to build, works from any device on the LAN |
 | Playback | `yt-dlp` | Finds the audio and downloads it once; the browser plays the file |
 | Sites / media | `webbrowser` when a display exists | On a headless box the agent gives the link instead |
+| Camera | ffmpeg + Video4Linux, MJPEG stream | Reads `/dev/video0` without compiling OpenCV |
 
 ## Hardware
 
 - A mini server always on, headless is fine: mini PC, Raspberry Pi 4/5, old laptop, Debian.
 - For voice: a USB microphone and a speaker (or use the 🔊 button and listen from the browser).
+- For the camera: the laptop's built-in webcam or a USB one (`/dev/video0`).
 - Model: the config is tuned for an ASUS Celeron 2.0 GHz / 4 GB: `qwen3:1.7b`, 1.4 GB. With more RAM you can move up to `qwen3:8b` (5.2 GB) or `qwen3.8:27b` (~18 GB, ~24 GB RAM).
 - On 4 GB: add 2 GB of swap and keep a single loaded model (`OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1`). On a Celeron free-form answers take a few seconds; short commands stay instant.
 
@@ -117,7 +121,7 @@ One command, no clone:
 curl -fsSL https://raw.githubusercontent.com/M212-mohamed/N.E.X.U.S/main/install.sh | bash
 ```
 
-It installs everything needed into `~/nexus`: the project, the venv, the base dependencies, playback (yt-dlp + ffmpeg), voice (faster-whisper, Piper and the Italian voice), `config/nexus.toml` with voice already enabled, the speech model, the audio group, Ollama and `qwen3:1.7b`. A new login is needed after the install for the audio group. If sudo is available it asks for the password once for the system packages; without permissions it prints the exact commands. Through the pipe, pass options like this: `curl … | bash -s -- --no-voice` (`--no-media`, `--no-model`, `--no-ollama`, `--dir`, `--ref`, see `--help`).
+It installs everything needed into `~/nexus`: the project, the venv, the base dependencies, playback (yt-dlp + ffmpeg), voice (faster-whisper, Piper and the Italian voice), `config/nexus.toml` with voice already enabled, the speech model, the audio group (and the video group when a webcam is present), Ollama and `qwen3:1.7b`. A new login is needed after the install for the audio and video groups. If sudo is available it asks for the password once for the system packages; without permissions it prints the exact commands. Through the pipe, pass options like this: `curl … | bash -s -- --no-voice` (`--no-media`, `--no-model`, `--no-ollama`, `--dir`, `--ref`, see `--help`).
 
 ### By hand
 
@@ -201,6 +205,32 @@ The first request for a track downloads it (a few seconds, a few MB) into `.cach
 
 While a track is playing the agent understands **`pausa`, `riprendi`, `avanti`, `indietro`, `stop`**: the commands change the player state on the server (`/api/media/state`, `/api/media/control`) and the page follows it every two seconds.
 
+### Camera (optional)
+
+The server's webcam opens from the chat with the 📷 button: you see the live view, "Scatta foto" saves the JPEG to the browser's downloads, and "Registra" records a video. The recordings stay on the server: you replay and delete them from the panel.
+
+```toml
+[camera]
+enabled = true
+device = "/dev/video0"
+width = 640        # maximum live resolution
+height = 480
+fps = 8            # frames per second: keep it low on a Celeron
+record_fps = 15    # frames per second while recording
+max_record_seconds = 600   # stops on its own after 10 minutes
+```
+
+ffmpeg reads the Video4Linux device; OpenCV is not needed. On Debian the user must be in the `video` group:
+
+```bash
+sudo usermod -aG video $USER   # then log in again
+```
+
+- One live stream at a time: if another program already holds the webcam, the page says so instead of showing a black box.
+- "Registra" saves an H.264 MP4 in `data/camera/`; while recording the live view stops, because the webcam cannot be opened twice. Ten minutes take about 20–40 MB: delete the recordings you do not need with ×.
+- N.E.X.U.S shows and saves photos and videos but does not interpret them: "Nexus, what do you see?" needs a vision model (for example `moondream`), which on 4 GB would take space away from `qwen3:1.7b`.
+- The live view and the recordings are reachable by anyone on your LAN, like the chat: do not expose port 3000 to the internet.
+
 ### Second computer (optional)
 
 The server cannot open a window on another machine, so there is a small client — standard library only, the same file on Linux, Windows and macOS:
@@ -253,6 +283,7 @@ nexus/
 │   ├── main.py          HTTP API, chat and voice routes
 │   ├── agent.py         intent router, tool calling, model client
 │   ├── playback.py      audio search/download, cache, /api/media/audio
+│   ├── camera.py        webcam: JPEG frames, MJPEG live view and photos
 │   ├── remote.py        per-device command queues
 │   ├── config.py        TOML config loading
 │   └── skills/          one module per ability: media

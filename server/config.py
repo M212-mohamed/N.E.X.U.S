@@ -35,6 +35,13 @@ class Config:
     tts_enabled: bool = False
     tts_voice: str = "it_IT-riccardo-x_low"
     tts_speed: float = 1.0
+    camera_enabled: bool = True
+    camera_device: str = "/dev/video0"
+    camera_width: int = 640
+    camera_height: int = 480
+    camera_fps: int = 8
+    camera_record_fps: int = 15
+    camera_max_record_seconds: int = 600
     allow_destructive: bool = False
     media_enabled: bool = True
     media_cookies: str = ""
@@ -61,6 +68,7 @@ def load_config(path: Path | None = None) -> Config:
     server = data.get("server", {})
     llm = data.get("llm", {})
     voice = data.get("voice", {})
+    camera = data.get("camera", {})
     media = data.get("media", {})
     remote = data.get("remote", {})
     default = Config()
@@ -88,6 +96,15 @@ def load_config(path: Path | None = None) -> Config:
         tts_enabled=bool(voice.get("tts_enabled", default.tts_enabled)),
         tts_voice=str(voice.get("tts_voice", default.tts_voice)),
         tts_speed=float(voice.get("tts_speed", default.tts_speed)),
+        camera_enabled=bool(camera.get("enabled", default.camera_enabled)),
+        camera_device=str(camera.get("device", default.camera_device)),
+        camera_width=int(camera.get("width", default.camera_width)),
+        camera_height=int(camera.get("height", default.camera_height)),
+        camera_fps=int(camera.get("fps", default.camera_fps)),
+        camera_record_fps=int(camera.get("record_fps", default.camera_record_fps)),
+        camera_max_record_seconds=int(
+            camera.get("max_record_seconds", default.camera_max_record_seconds)
+        ),
         allow_destructive=bool(data.get("agent", {}).get("allow_destructive", default.allow_destructive)),
         media_enabled=bool(media.get("enabled", default.media_enabled)),
         media_cookies=str(media.get("cookies_file", default.media_cookies)),

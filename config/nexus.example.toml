@@ -54,6 +54,23 @@ tts_voice = "it_IT-riccardo-x_low"
 # 1.0 = velocità normale, 0.9 più lento, 1.1 più veloce.
 tts_speed = 1.0
 
+[camera]
+# La webcam del mini server (integrata nel portatile o una USB).
+# Il pulsante 📷 nella chat apre diretta, foto e registrazioni.
+enabled = true
+# Dispositivo Video4Linux. Su Debian l'utente deve stare nel gruppo video:
+#   sudo usermod -aG video $USER   (poi un nuovo login)
+device = "/dev/video0"
+# Risoluzione massima della diretta: il frame viene rimpicciolito, non distorto.
+width = 640
+height = 480
+# Frame al secondo: su un Celeron meglio non salire.
+fps = 8
+# Frame al secondo della registrazione (un po' più fluida della diretta).
+record_fps = 15
+# Durata massima di una registrazione, in secondi: poi si ferma da sola.
+max_record_seconds = 600
+
 [remote]
 # Nome del secondo computer, quello che esegue client/nexus_client.py.
 name = "pc2"

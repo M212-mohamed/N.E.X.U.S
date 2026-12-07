@@ -85,6 +85,8 @@ elif command -v sudo >/dev/null 2>&1; then
     fi
 fi
 
+TARGET_USER="${SUDO_USER:-$(id -un)}"
+
 as_root() {
     if [ "$(id -u)" = "0" ]; then
         "$@"
@@ -176,7 +178,6 @@ if [ "$WITH_VOICE" = 1 ]; then
             echo "Cassa: nessuna scheda rilevata (aplay -l)." >&2
         fi
     fi
-    TARGET_USER="${SUDO_USER:-$(id -un)}"
     if id -nG "$TARGET_USER" 2>/dev/null | grep -qw audio; then
         :
     elif as_root usermod -aG audio "$TARGET_USER" >/dev/null 2>&1; then
@@ -190,6 +191,26 @@ if [ "$WITH_VOICE" = 1 ]; then
             echo "Voce Piper non scaricata: riprova con «python -m voice.tts --download»." >&2
         }
     fi
+fi
+
+# Fotocamera: ffmpeg legge la webcam (V4L2), la chat la mostra in diretta.
+CAMERA=0
+if ls /dev/video* >/dev/null 2>&1; then
+    CAMERA=1
+    echo "Fotocamera: dispositivo rilevato ($(ls /dev/video* | tr '\n' ' '))."
+    if ! command -v ffmpeg >/dev/null 2>&1; then
+        echo "Installo ffmpeg per la fotocamera…"
+        apt_install ffmpeg || warn_pkg ffmpeg
+    fi
+    if id -nG "$TARGET_USER" 2>/dev/null | grep -qw video; then
+        :
+    elif as_root usermod -aG video "$TARGET_USER" >/dev/null 2>&1; then
+        echo "Aggiunto $TARGET_USER al gruppo video: serve un nuovo login per la fotocamera."
+    else
+        echo "Aggiungi l'utente al gruppo video: sudo usermod -aG video $TARGET_USER (poi rilogin)."
+    fi
+else
+    echo "Fotocamera: nessun /dev/video* (la chat mostrerà «fotocamera non disponibile»)."
 fi
 
 CONFIG_CREATED=0
@@ -285,4 +306,7 @@ elif [ "$WITH_VOICE" = 1 ]; then
     echo "Voce installata: controlla enabled/tts_enabled in config/nexus.toml."
 else
     echo "Voce non installata (--no-voice)."
+fi
+if [ "$CAMERA" = 1 ]; then
+    echo "Fotocamera: apri la chat e premi 📷 per diretta, foto e registrazioni."
 fi

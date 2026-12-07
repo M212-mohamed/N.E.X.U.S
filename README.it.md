@@ -12,7 +12,7 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 "Nexus, metti qualcosa dei Pink Floyd"
 ```
 
-**Stato:** sviluppo iniziale. Costruito e provato: la chat locale, i comandi a regole, il tool calling, la voce in entrata e uscita, il playback, l'installer con curl, il client per il secondo PC. Mai provato su hardware reale: microfono, casse e un secondo PC.
+**Stato:** sviluppo iniziale. Costruito e provato: la chat locale, i comandi a regole, il tool calling, la voce in entrata e uscita, il playback, l'installer con curl, il client per il secondo PC. Mai provato su hardware reale: microfono, casse, webcam e un secondo PC.
 
 ---
 
@@ -28,6 +28,7 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 1. **Controllo vocale** — una wake word ("Nexus"), speech-to-text locale, un router delle intenzioni, una risposta parlata.
 2. **Una chat web locale** — una pagina servita dallo stesso mini server, dove scrivi e l'agente risponde ed esegue.
 3. **Azioni** — apre siti, cerca e riproduce musica, e manda comandi al secondo PC.
+4. **Fotocamera** — vista live, foto e registrazioni dalla webcam del mini server, nella chat.
 
 ## Cosa puoi dirgli
 
@@ -53,10 +54,11 @@ N.E.X.U.S è un assistente voice-first che installi e gestisci tu, un po' come a
 | Speech to text / text to speech | Modelli locali, la conversazione non lascia il server | ✅ STT + TTS |
 | Intenzioni media | Apre siti (anche per dominio), cerca e riproduce un brano nel browser (download sul server) | ✅ v0.4 — il download resta soggetto al blocco anti-bot di YouTube |
 | Coda e controlli del player | Pausa, riprendi, avanti, indietro e stop dalla chat e dalla voce | ✅ |
+| Fotocamera | Diretta MJPEG, foto e registrazioni dalla webcam del server nella chat | ✅ costruita, mai provata su una webcam reale |
 | Secondo PC | Client Linux/Windows/macOS e coda di comandi sul server | ✅ costruito, mai provato su un secondo PC reale |
 | Richieste libere | Tutto ciò che non è un comando noto va al modello locale, che può chiamare le skill | ✅ Ollama e `qwen3:1.7b` li installa lo script (con sudo) |
 | Skill | Piccoli moduli con nome, descrizione e funzione `run()` | ✅ 3 skill, registro pronto |
-| Configurazione | Un file TOML: server, modello, voce, media | ✅ default già pronti; il file serve solo per personalizzare |
+| Configurazione | Un file TOML: server, modello, voce, camera, media | ✅ default già pronti; il file serve solo per personalizzare |
 | Impostazioni nella UI | Il ⚙ cancella cronologia chat e cache audio quando decidi tu | ✅ |
 | Cronologia conversazioni | Tenuta in locale, solo in memoria, cancellabile dalle impostazioni | ✅ |
 
@@ -99,11 +101,13 @@ Quello che il codice usa oggi.
 | Web UI | Una pagina HTML, JS puro | Niente da compilare, funziona da qualsiasi dispositivo in LAN |
 | Playback | `yt-dlp` | Trova l'audio e lo scarica una volta; il browser riproduce il file |
 | Siti / media | `webbrowser` se esiste un display | Su una macchina headless l'agente dà il link |
+| Fotocamera | ffmpeg + Video4Linux, stream MJPEG | Legge `/dev/video0` senza compilare OpenCV |
 
 ## Hardware
 
 - Un mini server sempre accesso, anche senza schermo: mini PC, Raspberry Pi 4/5, vecchio portatile, Debian.
 - Per la voce: un microfono USB e una cassa (oppure usa il pulsante 🔊 e ascolti dal browser).
+- Per la fotocamera: la webcam integrata del portatile o una USB (`/dev/video0`).
 - Modello: il config è tarato su un ASUS Celeron 2.0 GHz / 4 GB: `qwen3:1.7b`, 1,4 GB. Con più RAM puoi salire a `qwen3:8b` (5.2 GB) o `qwen3.8:27b` (~18 GB, ~24 GB di RAM).
 - Su 4 GB: attiva 2 GB di swap e lascia un solo modello caricato (`OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1`). Su un Celeron le risposte libere richiedono qualche secondo; i comandi rapidi restano istantanei.
 
@@ -117,7 +121,7 @@ Un comando, senza clonare niente:
 curl -fsSL https://raw.githubusercontent.com/M212-mohamed/N.E.X.U.S/main/install.sh | bash
 ```
 
-Installa in `~/nexus` tutto quello che serve: progetto, venv, dipendenze di base, playback (yt-dlp + ffmpeg), voce (faster-whisper, Piper e la voce italiana), `config/nexus.toml` con la voce già attiva, il modello vocale, il gruppo audio, Ollama e `qwen3:1.7b`. Dopo l'installazione serve un nuovo login per il gruppo audio. Se hai sudo chiede la password una volta sola per i pacchetti di sistema; senza permessi stampa i comandi esatti. Con la pipe le opzioni si passano così: `curl … | bash -s -- --no-voice` (`--no-media`, `--no-model`, `--no-ollama`, `--dir`, `--ref`, vedi `--help`).
+Installa in `~/nexus` tutto quello che serve: progetto, venv, dipendenze di base, playback (yt-dlp + ffmpeg), voce (faster-whisper, Piper e la voce italiana), `config/nexus.toml` con la voce già attiva, il modello vocale, il gruppo audio (e quello video se c'è una webcam), Ollama e `qwen3:1.7b`. Dopo l'installazione serve un nuovo login per i gruppi audio e video. Se hai sudo chiede la password una volta sola per i pacchetti di sistema; senza permessi stampa i comandi esatti. Con la pipe le opzioni si passano così: `curl … | bash -s -- --no-voice` (`--no-media`, `--no-model`, `--no-ollama`, `--dir`, `--ref`, vedi `--help`).
 
 ### A mano
 
@@ -201,6 +205,32 @@ La prima richiesta di un brano lo scarica (qualche secondo, qualche MB) in `.cac
 
 Mentre un brano suona l'agente capisce **«pausa», «riprendi», «avanti», «indietro», «stop»**: i comandi cambiano lo stato del player sul server (`/api/media/state`, `/api/media/control`) e la pagina lo segue ogni due secondi.
 
+### Fotocamera (opzionale)
+
+La webcam del server si apre dalla chat con il pulsante 📷: vedi la diretta, con «Scatta foto» salvi il JPEG nei download del browser e con «Registra» registri un video. Le registrazioni restano sul server: le rivedi dal pannello e le elimini quando vuoi.
+
+```toml
+[camera]
+enabled = true
+device = "/dev/video0"
+width = 640        # risoluzione massima della diretta
+height = 480
+fps = 8            # frame al secondo: su un Celeron meglio non salire
+record_fps = 15    # frame al secondo della registrazione
+max_record_seconds = 600   # si ferma da sola dopo 10 minuti
+```
+
+ffmpeg legge il dispositivo Video4Linux; non serve OpenCV. Su Debian l'utente deve essere nel gruppo `video`:
+
+```bash
+sudo usermod -aG video $USER   # poi rifai il login
+```
+
+- Una sola diretta per volta: se la webcam è già aperta da un altro programma, la pagina lo dice invece di mostrare un riquadro nero.
+- «Registra» salva un MP4 H.264 in `data/camera/`; mentre registri la diretta si ferma, perché la webcam non si apre due volte. Dieci minuti occupano circa 20–40 MB: elimina le registrazioni che non servono con ×.
+- N.E.X.U.S mostra e salva foto e video, ma non li interpreta: per «Nexus, cosa vedi?» serve un modello di visione (per esempio `moondream`), che su 4 GB toglierebbe spazio a `qwen3:1.7b`.
+- Diretta e registrazioni sono raggiungibili da chiunque sia sulla tua LAN, come la chat: non esporre la porta 3000 su Internet.
+
 ### Secondo computer (opzionale)
 
 Il server non può aprire una finestra su un'altra macchina, quindi c'è un client piccolo — solo libreria standard, lo stesso file su Linux, Windows e macOS:
@@ -253,6 +283,7 @@ nexus/
 │   ├── main.py          API HTTP, rotte chat e voce
 │   ├── agent.py         router delle intenzioni, tool calling, client del modello
 │   ├── playback.py      ricerca e download audio, cache, /api/media/audio
+│   ├── camera.py        webcam: frame JPEG, diretta MJPEG e foto
 │   ├── remote.py        code di comandi per dispositivo
 │   ├── config.py        caricamento della config TOML
 │   └── skills/          un modulo per capacità: media

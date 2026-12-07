@@ -90,6 +90,54 @@
         border-radius: 999px;
         font-size: 13px;
       }
+      #cameraView {
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        object-fit: contain;
+        background: #000;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        margin-top: 6px;
+      }
+      #cameraView[hidden] { display: none; }
+      #recordInfo { color: #ffb4b4; margin: 8px 0 0; }
+      .camera-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+      .camera-actions form { margin: 0 0 0 auto; }
+      .recordings { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+      .recordings-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .recordings ul {
+        list-style: none;
+        margin: 6px 0 0;
+        padding: 0;
+        max-height: 150px;
+        overflow-y: auto;
+      }
+      .recordings li { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+      .recordings .name {
+        flex: 1;
+        min-width: 0;
+        text-align: left;
+        background: transparent;
+        border: 0;
+        color: var(--text);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 400;
+        padding: 0;
+        cursor: pointer;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .recordings .name:hover { color: var(--accent); }
+      .recordings .size { color: var(--muted); font-size: 11px; white-space: nowrap; }
+      .recordings .remove { padding: 2px 8px; font-size: 12px; font-weight: 400; }
+      #recordingPlayer { width: 100%; margin-top: 8px; border-radius: 10px; background: #000; }
       dialog {
         background: var(--panel);
         color: var(--text);
@@ -125,6 +173,7 @@
         <span>v0.1 · mini server</span>
         <span id="voice" title="">voce: spenta</span>
         <div class="actions">
+          <button id="cameraBtn" type="button" class="sound" title="Fotocamera">📷</button>
           <button id="settingsBtn" type="button" class="sound" title="Impostazioni">⚙</button>
           <button id="sound" type="button" class="sound" title="Ripeti ad alta voce le risposte">🔇</button>
         </div>
@@ -174,6 +223,26 @@
         <form method="dialog">
           <button type="submit">Chiudi</button>
         </form>
+      </dialog>
+
+      <dialog id="cameraPanel">
+        <h2>Fotocamera</h2>
+        <p class="hint" id="cameraInfo">Controllo la fotocamera…</p>
+        <img id="cameraView" alt="Vista dalla fotocamera del server" hidden />
+        <p class="hint" id="recordInfo" hidden></p>
+        <div class="camera-actions">
+          <button type="button" id="cameraShot" disabled>Scatta foto</button>
+          <button type="button" id="cameraRecord" disabled>Registra</button>
+          <form method="dialog"><button type="submit">Chiudi</button></form>
+        </div>
+        <div class="recordings">
+          <div class="recordings-head">
+            <strong>Registrazioni</strong>
+            <span class="meta" id="recordingsInfo">—</span>
+          </div>
+          <ul id="recordingsList"></ul>
+          <video id="recordingPlayer" controls hidden></video>
+        </div>
       </dialog>
     </main>
 
@@ -391,6 +460,268 @@
       document.getElementById("chips").addEventListener("click", (event) => {
         if (event.target.tagName === "BUTTON") ask(event.target.textContent);
       });
+
+      const cameraBtn = document.getElementById("cameraBtn");
+      const cameraPanel = document.getElementById("cameraPanel");
+      const cameraView = document.getElementById("cameraView");
+      const cameraInfo = document.getElementById("cameraInfo");
+      const cameraShot = document.getElementById("cameraShot");
+      const cameraRecord = document.getElementById("cameraRecord");
+      const recordInfo = document.getElementById("recordInfo");
+      const recordingsInfo = document.getElementById("recordingsInfo");
+      const recordingsList = document.getElementById("recordingsList");
+      const recordingPlayer = document.getElementById("recordingPlayer");
+
+      let recording = false;
+      let recordStartedAt = 0;
+      let recordTimer = null;
+
+      function formatClock(seconds) {
+        const total = Math.max(0, Math.floor(seconds));
+        const minutes = String(Math.floor(total / 60)).padStart(2, "0");
+        return minutes + ":" + String(total % 60).padStart(2, "0");
+      }
+
+      function recordingLabel(name) {
+        const parts = name.match(/^registrazione-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/);
+        if (!parts) return name;
+        return parts[3] + "/" + parts[2] + "/" + parts[1] + " " + parts[4] + ":" + parts[5];
+      }
+
+      function stopCamera() {
+        cameraView.removeAttribute("src");
+        cameraView.hidden = true;
+        recordingPlayer.pause();
+        recordingPlayer.removeAttribute("src");
+        recordingPlayer.hidden = true;
+      }
+
+      function startCamera() {
+        cameraView.hidden = false;
+        cameraView.src = "/api/camera/stream?t=" + Date.now();
+      }
+
+      function setRecordingUI(on, seconds) {
+        recording = on;
+        cameraBtn.textContent = on ? "🔴" : "📷";
+        cameraBtn.title = on ? "Registrazione in corso" : "Fotocamera";
+        cameraRecord.textContent = on ? "Ferma" : "Registra";
+        recordInfo.hidden = !on;
+        if (on) {
+          recordStartedAt = Date.now() - Math.max(0, seconds || 0) * 1000;
+          tickRecord();
+          if (recordTimer) clearInterval(recordTimer);
+          recordTimer = setInterval(tickRecord, 1000);
+        } else if (recordTimer) {
+          clearInterval(recordTimer);
+          recordTimer = null;
+        }
+      }
+
+      function tickRecord() {
+        if (!recording) return;
+        recordInfo.textContent =
+          "● Registrazione in corso · " + formatClock((Date.now() - recordStartedAt) / 1000);
+      }
+
+      async function waitStreamingOff() {
+        for (let i = 0; i < 25; i++) {
+          try {
+            const res = await fetch("/api/camera/status");
+            const data = await res.json();
+            if (!data.streaming) return;
+          } catch (_) {}
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+      }
+
+      async function openCamera() {
+        cameraInfo.textContent = "Controllo la fotocamera…";
+        cameraShot.disabled = true;
+        cameraRecord.disabled = true;
+        cameraPanel.showModal();
+        try {
+          const res = await fetch("/api/camera/status");
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const data = await res.json();
+          await refreshRecordings();
+          if (!data.available) {
+            cameraInfo.textContent = data.error || "Fotocamera non disponibile.";
+            return;
+          }
+          cameraRecord.disabled = false;
+          if (data.recording) {
+            cameraInfo.textContent = "Registrazione in corso: la diretta è ferma.";
+            setRecordingUI(true, data.recording_seconds);
+            return;
+          }
+          cameraInfo.textContent =
+            data.device + " · " + data.width + "×" + data.height + " · " + data.fps + " fps";
+          cameraShot.disabled = false;
+          startCamera();
+        } catch (err) {
+          cameraInfo.textContent = "Non riesco a controllare la fotocamera: " + err.message;
+        }
+      }
+
+      cameraView.addEventListener("error", () => {
+        if (!recording) {
+          cameraInfo.textContent =
+            "Diretta non disponibile: fotocamera occupata o già aperta in un'altra scheda.";
+        }
+      });
+
+      cameraBtn.addEventListener("click", openCamera);
+      cameraPanel.addEventListener("close", stopCamera);
+
+      cameraShot.addEventListener("click", async () => {
+        cameraShot.disabled = true;
+        try {
+          const res = await fetch("/api/camera/snapshot", { cache: "no-store" });
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.detail || "HTTP " + res.status);
+          }
+          const url = URL.createObjectURL(await res.blob());
+          const link = document.createElement("a");
+          link.href = url;
+          link.download =
+            "nexus-foto-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".jpg";
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+          cameraInfo.textContent = "Foto salvata nei download del browser.";
+        } catch (err) {
+          cameraInfo.textContent = "Non riesco a scattare la foto: " + err.message;
+        } finally {
+          cameraShot.disabled = false;
+        }
+      });
+
+      async function startRecording() {
+        cameraRecord.disabled = true;
+        cameraInfo.textContent = "Preparo la registrazione…";
+        stopCamera();
+        await waitStreamingOff();
+        try {
+          const res = await fetch("/api/camera/record/start", { method: "POST" });
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.detail || "HTTP " + res.status);
+          }
+          const data = await res.json();
+          setRecordingUI(true, 0);
+          cameraShot.disabled = true;
+          cameraInfo.textContent =
+            "Registro sul server: la diretta è ferma. Massimo " + formatClock(data.max_seconds) + ".";
+        } catch (err) {
+          cameraInfo.textContent = "Non riesco a registrare: " + err.message;
+          startCamera();
+        } finally {
+          cameraRecord.disabled = false;
+        }
+      }
+
+      async function stopRecording() {
+        cameraRecord.disabled = true;
+        try {
+          const res = await fetch("/api/camera/record/stop", { method: "POST" });
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.detail || "HTTP " + res.status);
+          }
+          const data = await res.json();
+          setRecordingUI(false);
+          cameraShot.disabled = false;
+          cameraInfo.textContent = "Registrazione salvata: " + data.name + ".";
+          await refreshRecordings();
+          if (cameraPanel.open) startCamera();
+        } catch (err) {
+          cameraInfo.textContent = "Non riesco a fermare la registrazione: " + err.message;
+        } finally {
+          cameraRecord.disabled = false;
+        }
+      }
+
+      cameraRecord.addEventListener("click", () => {
+        if (recording) stopRecording();
+        else startRecording();
+      });
+
+      async function refreshRecordings() {
+        try {
+          const res = await fetch("/api/camera/recordings");
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const data = await res.json();
+          recordingsList.replaceChildren();
+          const items = data.recordings || [];
+          if (!items.length) {
+            recordingsInfo.textContent = "nessuna";
+            return;
+          }
+          const total = items.reduce((sum, item) => sum + item.bytes, 0);
+          recordingsInfo.textContent = items.length + " · " + formatBytes(total);
+          for (const item of items) {
+            const row = document.createElement("li");
+            const play = document.createElement("button");
+            play.type = "button";
+            play.className = "name";
+            play.textContent = recordingLabel(item.name);
+            play.title = "Riproduci " + item.name;
+            play.addEventListener("click", () => {
+              recordingPlayer.src = item.url;
+              recordingPlayer.hidden = false;
+              recordingPlayer.play().catch(() => {});
+            });
+            const size = document.createElement("span");
+            size.className = "size";
+            size.textContent = formatBytes(item.bytes);
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "danger remove";
+            remove.textContent = "×";
+            remove.title = "Elimina " + item.name;
+            remove.addEventListener("click", async () => {
+              if (!confirm("Eliminare " + item.name + "? Non si può annullare.")) return;
+              try {
+                const del = await fetch(
+                  "/api/camera/recordings/" + encodeURIComponent(item.name),
+                  { method: "DELETE" }
+                );
+                if (!del.ok) {
+                  const info = await del.json().catch(() => ({}));
+                  throw new Error(info.detail || "HTTP " + del.status);
+                }
+                if (recordingPlayer.src.endsWith(item.url)) {
+                  recordingPlayer.removeAttribute("src");
+                  recordingPlayer.hidden = true;
+                }
+                await refreshRecordings();
+              } catch (err) {
+                window.alert("Non riesco a eliminare: " + err.message);
+              }
+            });
+            row.append(play, size, remove);
+            recordingsList.appendChild(row);
+          }
+        } catch (err) {
+          recordingsInfo.textContent = "non disponibili";
+        }
+      }
+
+      setInterval(async () => {
+        if (!recording) return;
+        try {
+          const res = await fetch("/api/camera/status");
+          const data = await res.json();
+          if (!data.recording) {
+            setRecordingUI(false);
+            cameraShot.disabled = false;
+            cameraInfo.textContent = "Registrazione terminata.";
+            await refreshRecordings();
+            if (cameraPanel.open) startCamera();
+          }
+        } catch (_) {}
+      }, 2000);
 
       input.focus();
       pollVoice();
