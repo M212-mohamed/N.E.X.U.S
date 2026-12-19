@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Avvio di N.E.X.U.S con un solo comando: nexus
+# Avvia Ollama, l'audio della voce (se attiva) e il server.
+set -euo pipefail
+
+# Se il comando è un symlink in ~/.local/bin, readlink -f trova la cartella vera.
+DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+cd "$DIR"
+
+if [ ! -x ".venv/bin/uvicorn" ]; then
+    echo "N.E.X.U.S non è installato in $DIR: esegui prima install.sh." >&2
+    exit 1
+fi
+
+read -r CONFIG_HOST CONFIG_PORT CONFIG_VOICE < <(
+    .venv/bin/python - <<'PY'
+from server.config import load_config
+
+config = load_config()
+print(config.host, config.port, int(config.voice_enabled))
+PY
+)
+HOST="${NEXUS_HOST:-$CONFIG_HOST}"
+PORT="${NEXUS_PORT:-$CONFIG_PORT}"
+DISPLAY_HOST="$HOST"
+[ "$HOST" = "0.0.0.0" ] && DISPLAY_HOST="localhost"
+
+start_audio() {
+    # La voce usa il microfono del server. Se c'è PipeWire o PulseAudio,
+    # avvialo prima del server: senza sessione audio il dispositivo
+    # "default" di ALSA può non essere disponibile.
+    if [ "${NEXUS_AUDIO:-1}" != "1" ]; then
+        return
+    fi
+    echo "Preparo l'audio per la voce…"
+    local pipewire=0
+    if command -v systemctl >/dev/null 2>&1 \
+        && systemctl --user show-environment >/dev/null 2>&1; then
+        timeout 5 systemctl --user start dbus.socket >/dev/null 2>&1 || true
+        if command -v pipewire >/dev/null 2>&1; then
+            if systemctl --user is-active --quiet pipewire 2>/dev/null \
+                || systemctl --user is-enabled --quiet pipewire.socket 2>/dev/null \
+                || systemctl --user is-enabled --quiet pipewire.service 2>/dev/null; then
+                pipewire=1
+                local units=()
+                local unit
+                for unit in pipewire.socket pipewire.service wireplumber.service \
+                    pipewire-pulse.socket pipewire-pulse.service; do
+                    if systemctl --user list-unit-files "$unit" 2>/dev/null | grep -Fq "$unit"; then
+                        units+=("$unit")
+                    fi
+                done
+                if [ "${#units[@]}" -gt 0 ]; then
+                    timeout 15 systemctl --user start "${units[@]}" >/dev/null 2>&1 || true
+                fi
+            fi
+        fi
+    fi
+    if [ "$pipewire" = 1 ]; then
+        return
+    fi
+    if command -v pulseaudio >/dev/null 2>&1; then
+        timeout 10 pulseaudio --start >/dev/null 2>&1 || true
+    fi
+}
+
+if curl -fsS --max-time 1 "http://${HOST}:${PORT}/api/health" >/dev/null 2>&1; then
+    echo "N.E.X.U.S è già in ascolto su http://${DISPLAY_HOST}:${PORT}."
+    exit 0
+fi
+
+if [ "$CONFIG_VOICE" = "1" ]; then
+    start_audio
+fi
+
+if command -v ollama >/dev/null 2>&1; then
+    if ! curl -fsS --max-time 2 http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
+        echo "Avvio Ollama…"
+        nohup ollama serve >/dev/null 2>&1 &
+        for _ in $(seq 1 20); do
+            if curl -fsS --max-time 1 http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
+                break
+            fi
+            sleep 0.5
+        done
+    fi
+else
+    echo "Ollama non trovato: i comandi rapidi funzionano, le risposte libere no." >&2
+fi
+
+echo "N.E.X.U.S su http://${DISPLAY_HOST}:${PORT} (Ctrl+C per fermarlo)"
+exec .venv/bin/uvicorn server.main:app --host "$HOST" --port "$PORT"

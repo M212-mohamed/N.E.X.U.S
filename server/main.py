@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from . import camera, playback, remote, skills
 from .agent import Agent
-from .config import load_config
+from .config import load_config, remote_public, update_remote_settings
 from voice import pipeline
 from voice.tts import Speaker, TtsUnavailable
 
@@ -74,6 +74,13 @@ class RemoteAckIn(BaseModel):
     error: str = ""
 
 
+class RemoteConfigIn(BaseModel):
+    host: str = ""
+    port: int = 8765
+    token: str = ""
+    clear_token: bool = False
+
+
 def _remote_token(token: str | None) -> None:
     if config.remote_token and token != config.remote_token:
         raise HTTPException(status_code=401, detail="token mancante o errato")
@@ -82,6 +89,11 @@ def _remote_token(token: str | None) -> None:
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
     return FileResponse(WEB_DIR / "index.html")
+
+
+@app.get("/remote", include_in_schema=False)
+def remote_page() -> FileResponse:
+    return FileResponse(WEB_DIR / "remote.html")
 
 
 @app.get("/api/health")
@@ -151,6 +163,23 @@ def remote_status(
     return remote.status(device)
 
 
+@app.post("/api/remote/config")
+def remote_config(body: RemoteConfigIn) -> dict[str, object]:
+    global config
+    try:
+        updated = update_remote_settings(
+            host=body.host,
+            port=body.port,
+            token=body.token,
+            clear_token=body.clear_token,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    config = updated
+    agent.config = updated
+    return {"status": "ok", "remote": remote_public(updated)}
+
+
 @app.get("/api/media/state")
 def media_state() -> dict[str, object]:
     return playback.state()
@@ -185,6 +214,7 @@ def settings_info() -> dict[str, object]:
         "voice_enabled": config.voice_enabled,
         "history": len(agent.history),
         "cache": playback.cache_stats(),
+        "remote": remote_public(config),
     }
 
 

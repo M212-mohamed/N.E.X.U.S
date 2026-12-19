@@ -144,7 +144,7 @@
         border: 1px solid var(--line);
         border-radius: 16px;
         padding: 18px;
-        width: min(92vw, 420px);
+        width: min(92vw, 460px);
       }
       dialog::backdrop { background: rgba(4, 7, 12, 0.6); }
       dialog h2 { margin: 0 0 4px; font-size: 17px; }
@@ -158,6 +158,35 @@
         border-top: 1px solid var(--line);
       }
       .setting .meta { margin: 2px 0 0; }
+      .remote-form {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px 0;
+        border-top: 1px solid var(--line);
+      }
+      .remote-form label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .remote-form input {
+        flex: none;
+        width: 100%;
+        padding: 8px 10px;
+        border-radius: 8px;
+        font-size: 14px;
+      }
+      .remote-form label.check { flex-direction: row; align-items: center; gap: 6px; }
+      .remote-form label.check input { width: auto; flex: none; }
+      .remote-form label.check[hidden] { display: none; }
+      .remote-actions { display: flex; align-items: center; gap: 10px; }
+      .remote-actions button { padding: 8px 14px; border-radius: 10px; font-size: 14px; }
+      .remote-actions .meta { margin: 0; }
+      .remote-form p { margin: 0; font-size: 12px; }
+      .remote-form code { font-size: 11px; word-break: break-all; }
       .danger {
         background: transparent;
         border: 1px solid #6b2b2b;
@@ -219,6 +248,31 @@
             <strong>Modello</strong>
             <div class="meta" id="modelInfo">—</div>
           </div>
+        </div>
+        <div class="setting">
+          <div>
+            <strong>Secondo PC</strong>
+            <div class="meta" id="remoteInfo">—</div>
+          </div>
+        </div>
+        <div class="remote-form">
+          <label>IP del secondo PC
+            <input id="remoteHost" placeholder="es. 192.168.1.50 — vuoto = pagina /remote" autocomplete="off" />
+          </label>
+          <label>Porta
+            <input id="remotePort" type="number" min="1" max="65535" value="8765" />
+          </label>
+          <label>Token (opzionale)
+            <input id="remoteToken" type="password" placeholder="vuoto = nessun token" autocomplete="off" />
+          </label>
+          <label class="check" id="remoteClearWrap" hidden>
+            <input id="remoteClearToken" type="checkbox" /> Rimuovi il token salvato
+          </label>
+          <div class="remote-actions">
+            <button type="button" id="saveRemote">Salva</button>
+            <span class="meta" id="remoteSaveInfo"></span>
+          </div>
+          <p class="hint">Sul secondo PC avvia il ricevitore: <code>python client/nexus_client.py --listen</code> (con <code>--token</code> se qui c'è un token). Solo link e notifiche, niente tastiera o file.</p>
         </div>
         <form method="dialog">
           <button type="submit">Chiudi</button>
@@ -375,6 +429,14 @@
       const historyInfo = document.getElementById("historyInfo");
       const cacheInfo = document.getElementById("cacheInfo");
       const modelInfo = document.getElementById("modelInfo");
+      const remoteInfo = document.getElementById("remoteInfo");
+      const remoteHost = document.getElementById("remoteHost");
+      const remotePort = document.getElementById("remotePort");
+      const remoteToken = document.getElementById("remoteToken");
+      const remoteClearWrap = document.getElementById("remoteClearWrap");
+      const remoteClearToken = document.getElementById("remoteClearToken");
+      const remoteSaveInfo = document.getElementById("remoteSaveInfo");
+      const saveRemote = document.getElementById("saveRemote");
 
       function formatBytes(bytes) {
         if (bytes < 1024) return bytes + " B";
@@ -394,10 +456,24 @@
             : "vuota";
           modelInfo.textContent =
             data.model + (data.media_enabled ? " · media attivi" : " · media spenti");
+          const remote = data.remote || {};
+          remoteHost.value = remote.host || "";
+          remotePort.value = remote.port || 8765;
+          remoteToken.value = "";
+          remoteClearToken.checked = false;
+          remoteClearWrap.hidden = !remote.token_set;
+          remoteToken.placeholder = remote.token_set
+            ? "token impostato: lascia vuoto per non cambiarlo"
+            : "vuoto = nessun token";
+          remoteInfo.textContent =
+            remote.mode === "direct"
+              ? "diretto: " + remote.host + ":" + remote.port + " (" + (remote.name || "pc2") + ")"
+              : "in coda: pagina /remote o client (nessun IP impostato)";
         } catch (_) {
           historyInfo.textContent = "non disponibile";
           cacheInfo.textContent = "non disponibile";
           modelInfo.textContent = "non disponibile";
+          remoteInfo.textContent = "non disponibile";
         }
       }
 
@@ -446,6 +522,30 @@
           await loadSettings();
         } catch (err) {
           window.alert("Non riesco a svuotare la cache: " + err.message);
+        }
+      });
+
+      saveRemote.addEventListener("click", async () => {
+        remoteSaveInfo.textContent = "Salvo…";
+        try {
+          const res = await fetch("/api/remote/config", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              host: remoteHost.value.trim(),
+              port: Number(remotePort.value || 8765),
+              token: remoteToken.value,
+              clear_token: remoteClearToken.checked,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(typeof data.detail === "string" ? data.detail : "HTTP " + res.status);
+          }
+          remoteSaveInfo.textContent = "Salvato.";
+          await loadSettings();
+        } catch (err) {
+          remoteSaveInfo.textContent = err.message;
         }
       });
 

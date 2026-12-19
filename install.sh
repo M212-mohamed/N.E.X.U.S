@@ -11,6 +11,7 @@
 #   --no-media     non installare il playback (yt-dlp, ffmpeg)
 #   --no-model     non scaricare il modello Ollama
 #   --no-ollama    non provare a installare Ollama
+#   --no-service   non installare il servizio systemd utente
 #   --agent-skills installa le skill per gli agenti di coding (npx)
 #   --help         mostra questo aiuto
 set -euo pipefail
@@ -22,6 +23,7 @@ WITH_VOICE=1
 WITH_MEDIA=1
 WITH_MODEL=1
 WITH_OLLAMA=1
+WITH_SERVICE=1
 WITH_AGENT_SKILLS=0
 
 usage() {
@@ -34,6 +36,7 @@ Uso: install.sh [opzioni]
   --no-media     non installare il playback (yt-dlp, ffmpeg)
   --no-model     non scaricare il modello Ollama
   --no-ollama    non provare a installare Ollama
+  --no-service   non installare il servizio systemd utente
   --agent-skills installa le skill per gli agenti di coding (npx)
   --help         mostra questo aiuto
 EOF
@@ -48,6 +51,7 @@ while [ $# -gt 0 ]; do
         --no-media) WITH_MEDIA=0; shift ;;
         --no-model) WITH_MODEL=0; shift ;;
         --no-ollama) WITH_OLLAMA=0; shift ;;
+        --no-service) WITH_SERVICE=0; shift ;;
         --agent-skills) WITH_AGENT_SKILLS=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "opzione sconosciuta: $1 (prova --help)" >&2; exit 1 ;;
@@ -110,9 +114,14 @@ warn_pkg() {
     echo "  sudo apt-get install -y $*" >&2
 }
 
+UPDATING=0
 if [ -e "$DIR" ] && [ -n "$(ls -A "$DIR" 2>/dev/null)" ]; then
-    echo "«$DIR» esiste e non è vuota: scegli un'altra cartella con --dir." >&2
-    exit 1
+    if [ -f "$DIR/server/main.py" ] && [ -f "$DIR/install.sh" ]; then
+        UPDATING=1
+    else
+        echo "«$DIR» esiste e non è vuota: scegli un'altra cartella con --dir." >&2
+        exit 1
+    fi
 fi
 mkdir -p "$DIR"
 
@@ -121,24 +130,35 @@ trap 'rm -rf "$TMP"' EXIT
 
 URL="https://github.com/${REPO}/archive/refs/heads/${REF}.tar.gz"
 echo "Scarico ${REPO} (${REF})…"
-curl -fL --retry 3 --retry-delay 2 -o "$TMP/src.tar.gz" "$URL"
+if ! curl -fsSL --retry 3 --retry-delay 2 -o "$TMP/src.tar.gz" "$URL"; then
+    URL="https://github.com/${REPO}/archive/refs/tags/${REF}.tar.gz"
+    curl -fL --retry 3 --retry-delay 2 -o "$TMP/src.tar.gz" "$URL" || {
+        echo "Non trovo $REPO ($REF): controlla il nome del branch o del tag." >&2
+        exit 1
+    }
+fi
 tar -xzf "$TMP/src.tar.gz" -C "$TMP"
 SRC="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
 [ -n "$SRC" ] || {
     echo "Archivio non valido: estrazione vuota." >&2
     exit 1
 }
+if [ "$UPDATING" = 1 ]; then
+    echo "Aggiorno N.E.X.U.S in $DIR (config, dati e modelli restano)."
+fi
 cp -a "$SRC/." "$DIR/"
 
-if ! python3 -c 'import venv, ensurepip' >/dev/null 2>&1; then
-    echo "Installo python3-venv…"
-    apt_install python3-venv || warn_pkg python3-venv
+if [ ! -x "$DIR/.venv/bin/python" ]; then
+    if ! python3 -c 'import venv, ensurepip' >/dev/null 2>&1; then
+        echo "Installo python3-venv…"
+        apt_install python3-venv || warn_pkg python3-venv
+    fi
+    echo "Creo la venv…"
+    python3 -m venv "$DIR/.venv" || {
+        echo "Non riesco a creare la venv: serve python3-venv (sudo apt install python3-venv)." >&2
+        exit 1
+    }
 fi
-echo "Creo la venv…"
-python3 -m venv "$DIR/.venv" || {
-    echo "Non riesco a creare la venv: serve python3-venv (sudo apt install python3-venv)." >&2
-    exit 1
-}
 
 echo "Installo le dipendenze di base…"
 "$DIR/.venv/bin/pip" install --quiet --disable-pip-version-check -r "$DIR/requirements.txt"
@@ -296,9 +316,62 @@ if [ "$WITH_AGENT_SKILLS" = 1 ]; then
     fi
 fi
 
+# Comando unico: `nexus` avvia Ollama, l'audio della voce e il server.
+chmod +x "$DIR/nexus" 2>/dev/null || true
+mkdir -p "$HOME/.local/bin"
+ln -sf "$DIR/nexus" "$HOME/.local/bin/nexus"
+case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *)
+        echo "Aggiungi ~/.local/bin al PATH per usare «nexus»:"
+        echo "  export PATH=\"\$HOME/.local/bin:\$PATH\""
+        ;;
+esac
+
+# Servizio systemd utente: parte all'accensione anche senza login (linger).
+if [ "$WITH_SERVICE" = 1 ]; then
+    UNIT_DIR="$HOME/.config/systemd/user"
+    mkdir -p "$UNIT_DIR"
+    python3 - "$DIR" "$UNIT_DIR/nexus.service" <<'PY'
+import sys
+from pathlib import Path
+
+project, target = Path(sys.argv[1]), Path(sys.argv[2])
+text = (project / "systemd" / "nexus.service").read_text(encoding="utf-8")
+target.write_text(text.replace("%h/nexus", str(project)), encoding="utf-8")
+PY
+    if command -v systemctl >/dev/null 2>&1 \
+        && systemctl --user daemon-reload >/dev/null 2>&1 \
+        && systemctl --user enable nexus.service >/dev/null 2>&1; then
+        echo "Servizio utente creato e abilitato. Per provarlo ora: systemctl --user start nexus"
+    else
+        echo "Servizio utente scritto in $UNIT_DIR/nexus.service."
+        echo "Dopo il login: systemctl --user daemon-reload && systemctl --user enable --now nexus"
+    fi
+    if command -v loginctl >/dev/null 2>&1; then
+        if loginctl show-user "$TARGET_USER" -p Linger 2>/dev/null | grep -q 'Linger=yes'; then
+            echo "Linger già attivo: il servizio parte all'accensione senza login."
+        elif as_root loginctl enable-linger "$TARGET_USER" >/dev/null 2>&1; then
+            echo "Linger attivato: il servizio parte all'accensione senza login."
+        else
+            echo "Per l'avvio senza login: sudo loginctl enable-linger $TARGET_USER"
+        fi
+    fi
+else
+    echo "Servizio di avvio automatico non installato (--no-service)."
+fi
+
+if [ "$UPDATING" = 1 ] && command -v systemctl >/dev/null 2>&1; then
+    if systemctl --user is-active --quiet nexus.service 2>/dev/null; then
+        if systemctl --user restart nexus.service >/dev/null 2>&1; then
+            echo "Servizio nexus riavviato con la nuova versione."
+        fi
+    fi
+fi
+
 echo
 echo "N.E.X.U.S è in $DIR"
-echo "Avvio:  cd \"$DIR\" && .venv/bin/uvicorn server.main:app --host 0.0.0.0 --port 3000"
+echo "Avvio:  nexus"
 echo "Poi apri http://localhost:3000 (dagli altri dispositivi usa l'IP del server)."
 if [ "$WITH_VOICE" = 1 ] && [ "$CONFIG_CREATED" = 1 ]; then
     echo "La voce è già attiva: di' «Nexus, …» davanti al microfono del server."

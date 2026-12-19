@@ -10,9 +10,10 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 "Nexus, apri Spotify e metti Ice Cube"
 "Nexus, apri YouTube"
 "Nexus, metti qualcosa dei Pink Floyd"
+"Nexus, che tempo fa a Milano?"
 ```
 
-**Status:** early development. Built and exercised: the local chat, rule-based commands, tool calling, speech in and out, playback, the curl installer, the second-PC client. Not yet run on real hardware: microphone, speakers, webcam and a second PC.
+**Status:** early development. Built and exercised: the local chat, rule-based commands, tool calling, speech in and out, playback, weather, the curl installer, the second-PC client. Not yet run on real hardware: microphone, speakers, webcam and a second PC.
 
 ---
 
@@ -29,6 +30,7 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 2. **A local web chat** — a page served by the same mini server, where you type and the agent answers and acts.
 3. **Actions** — it opens sites, searches and plays music, and sends commands to the second PC.
 4. **Camera** — live view, photos and recordings from the mini server's webcam, in the chat.
+5. **Date, time and weather** — "che giorno è?", "che ora è?", "che tempo fa a Milano?".
 
 ## What you can say
 
@@ -41,6 +43,8 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 | `metti qualcosa dei Pink Floyd` | Strips the filler, finds "Pink Floyd" and plays it |
 | `cercami i Pink Floyd` | With a model that supports tools: it calls the playback skill itself |
 | `pausa` / `riprendi` / `avanti` / `stop` | Controls the music player |
+| `che giorno è` / `che ora è` | Local date and time from the server, no model needed |
+| `che tempo fa` / `che tempo fa a Milano` | Current weather and the forecast for today and tomorrow; city from `[weather]` or the sentence |
 | `apri YouTube sul secondo pc` | Queues the command; the client on that PC opens it |
 | anything else | The local model replies, or calls a skill if one fits |
 
@@ -55,9 +59,10 @@ N.E.X.U.S is a voice-first assistant you install and run yourself, a bit like ha
 | Media intents | Opens sites (domains too), searches and plays a track in the browser (server-side download) | ✅ v0.4 — downloads still subject to YouTube's anti-bot block |
 | Player queue and controls | Pause, resume, next, previous and stop from chat and voice | ✅ |
 | Camera | MJPEG live view, photos and recordings from the server's webcam in the chat | ✅ built, never tried on a real webcam |
+| Date, time and weather | Local rules for date and time; current weather and forecast from Open-Meteo | ✅ weather tested live; set the city in `[weather]` or in the sentence |
 | Second PC | Client for Linux/Windows/macOS and a command queue on the server | ✅ built, never run on a real second PC |
 | Free-form requests | Anything that is not a known command goes to the local model, which can call the skills | ✅ the installer sets up Ollama and `qwen3:1.7b` (with sudo) |
-| Skills | Small modules with a name, a description and a `run()` function | ✅ 3 skills, registry in place |
+| Skills | Small modules with a name, a description and a `run()` function | ✅ 4 skills, registry in place |
 | Configuration | One TOML file: server, model, voice, camera, media | ✅ defaults are ready; the file is only for customising |
 | Settings in the UI | The ⚙ clears chat history and audio cache when you decide | ✅ |
 | Conversation history | Kept locally, in memory only, cleared from the settings | ✅ |
@@ -102,6 +107,7 @@ What the code uses today.
 | Playback | `yt-dlp` | Finds the audio and downloads it once; the browser plays the file |
 | Sites / media | `webbrowser` when a display exists | On a headless box the agent gives the link instead |
 | Camera | ffmpeg + Video4Linux, MJPEG stream | Reads `/dev/video0` without compiling OpenCV |
+| Weather | Open-Meteo (geocoding + forecast) | Free for non-commercial use, no key to manage |
 
 ## Hardware
 
@@ -121,7 +127,50 @@ One command, no clone:
 curl -fsSL https://raw.githubusercontent.com/M212-mohamed/N.E.X.U.S/main/install.sh | bash
 ```
 
-It installs everything needed into `~/nexus`: the project, the venv, the base dependencies, playback (yt-dlp + ffmpeg), voice (faster-whisper, Piper and the Italian voice), `config/nexus.toml` with voice already enabled, the speech model, the audio group (and the video group when a webcam is present), Ollama and `qwen3:1.7b`. A new login is needed after the install for the audio and video groups. If sudo is available it asks for the password once for the system packages; without permissions it prints the exact commands. Through the pipe, pass options like this: `curl … | bash -s -- --no-voice` (`--no-media`, `--no-model`, `--no-ollama`, `--dir`, `--ref`, see `--help`).
+### Tutorial: from install to first sentence
+
+1. **Install.** Run the command above. It creates `~/nexus` with the venv, voice, playback and camera; when it has sudo it also installs Ollama and the model.
+2. **Log back in.** Log out and in (or reboot) once: the `audio` and `video` groups only apply to a new session.
+3. **Start.** `nexus` starts Ollama, the voice audio session (when enabled) and the server. If the installer set up the systemd service, it starts by itself (at boot when lingering is enabled); to try it now: `systemctl --user start nexus`.
+4. **Open.** On the server `http://localhost:3000`; from other devices `http://SERVER-IP:3000`. To have sites open on the second PC, use `http://SERVER-IP:3000/remote` (see [Second computer](#second-computer-optional)).
+5. **Check voice.** `config/nexus.toml` needs `enabled = true` (listening) and `tts_enabled = true` (spoken replies). If you installed with voice and the installer created the file, they are already set; after a change restart with `systemctl --user restart nexus`.
+6. **Speak.** The microphone is the ASUS laptop's, not your phone's. Say "Nexus, che ore sono?" ("what time is it?") and pause: the wake word and the command must be in the same sentence. Whisper also accepts "Next" and "Nexos"; the reply comes out of the laptop speakers.
+7. **If it does not hear you.** `curl -s http://localhost:3000/api/voice | python3 -m json.tool` shows `state` and `last_heard`; service logs are in `journalctl --user -u nexus -n 50 --no-pager`. The rest is in [Voice](#voice-optional-experimental).
+
+It installs everything needed into `~/nexus`: the project, the venv, the base dependencies, playback (yt-dlp + ffmpeg), voice (faster-whisper, Piper and the Italian voice), `config/nexus.toml` with voice already enabled, the speech model, the audio group (and the video group when a webcam is present), Ollama and `qwen3:1.7b`. A new login is needed after the install for the audio and video groups. If sudo is available it asks for the password once for the system packages; without permissions it prints the exact commands. Through the pipe, pass options like this: `curl … | bash -s -- --no-voice` (`--no-media`, `--no-model`, `--no-ollama`, `--no-service`, `--dir`, `--ref`, see `--help`). If `~/nexus` already exists, the same command updates the code and dependencies and keeps `config/nexus.toml`, `data/`, `models/` and `.venv`.
+
+After the install one command is enough:
+
+```bash
+nexus
+```
+
+It starts Ollama, the voice audio session (when enabled) and the server on `http://localhost:3000`; `Ctrl+C` stops it. If the shell cannot find `nexus`, the command lives in `~/.local/bin`: add that folder to `PATH` (or run `~/nexus/nexus`).
+
+#### Automatic start at boot
+
+The installer creates and enables the user service (unless `--no-service`) and, when it has sudo, enables *lingering*: N.E.X.U.S then starts even without a login.
+
+```bash
+systemctl --user status nexus
+systemctl --user is-enabled nexus
+loginctl show-user "$USER" -p Linger
+curl -s http://localhost:3000/api/health
+```
+
+You need both `enabled` and `Linger=yes`. To try it now: `systemctl --user start nexus`; to stop it: `systemctl --user stop nexus`; logs: `journalctl --user -u nexus -n 50 --no-pager`.
+
+If the service was not enabled:
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp ~/nexus/systemd/nexus.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now nexus
+sudo loginctl enable-linger "$USER"
+```
+
+The unit assumes `~/nexus`: if you installed elsewhere, fix `WorkingDirectory` and `ExecStart`. The service runs as your user, so a new login is needed after the install for the `audio` and `video` groups.
 
 ### By hand
 
@@ -152,6 +201,22 @@ sudo mkswap /swapfile && sudo swapon /swapfile
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 
+### Date, time and weather (ready)
+
+"Nexus, che giorno è?" and "Nexus, che ora è?" answer from the server clock: no model, no network.
+
+"Che tempo fa?" uses `location`, or the city of the timezone chosen when you installed Debian (`/etc/timezone`, for example `Europe/Rome` → Rome). "Che tempo fa a Milano?" takes it from the sentence.
+
+```toml
+[weather]
+location = ""   # empty = Debian timezone; set it for a more precise city
+timeout = 8
+```
+
+Weather comes from [Open-Meteo](https://open-meteo.com) (geocoding + forecast): no API key, free for non-commercial use. It needs internet access; `httpx` is already installed.
+
+If there is no configured city and no useful timezone (for example the server is on UTC), the agent asks the first time: answer "sono di Roma" (or simply "Roma" right after the question) and it saves the city in `data/weather.json`. To change it later: "sono di Napoli" or `location` in the config.
+
 ### Voice (optional, experimental)
 
 The microphone is on the mini server, not in the browser:
@@ -177,6 +242,7 @@ The default voice is male (Riccardo, 16 kHz). If you prefer the female one, more
 
 Restart and say **"Nexus, apri YouTube"**. The first start downloads the speech model too (about 75 MB for `tiny`); after that everything is offline.
 
+- **One command.** `nexus` starts Ollama, the voice audio session (when enabled) and the server; the systemd service runs the same command at boot.
 - **Wake word.** The phrase is looked for in the transcript, so there is no model to train. Whisper tends to write "Nexus" as "Next": the transcriber is primed with example commands and the matcher accepts the usual misspellings ("nexos", "neksus", "next"). With that prompt `tiny` already transcribes "Nexus, apri YouTube" exactly.
 - **Accuracy vs CPU.** `tiny` is fastest; `base` and `small` are more accurate and heavier.
 - **Browser playback.** The 🔊 button plays replies in the browser through `POST /api/voice/say`, useful when the server has no speakers.
@@ -233,7 +299,23 @@ sudo usermod -aG video $USER   # then log in again
 
 ### Second computer (optional)
 
-The server cannot open a window on another machine, so there is a small client — standard library only, the same file on Linux, Windows and macOS:
+In every mode N.E.X.U.S can only open sites and music on that PC (and send a notification): no keyboard, mouse, files or screen.
+
+**Direct mode with the IP (settings in the chat).** This is the one where you only type the second PC's IP.
+
+1. On the second PC start the receiver (needs Python 3.9+):
+
+   ```bash
+   python client/nexus_client.py --listen
+   ```
+
+   If you want a token, add `--token YOUR-WORD` and type the same value in the chat. If Windows asks for firewall permission, allow it for the private network. Keep the program running.
+2. In the server chat (`http://localhost:3000`) press **⚙** and, in the **Secondo PC** section, type the **IP of the second PC** (for example `192.168.1.50`). Leave the port at `8765`. Press **Salva** (Save): it applies at once, no restart.
+3. Try: `Nexus, apri YouTube sul secondo pc` or `metti Ice Cube sul secondo pc`.
+
+The IP of the second PC is its address on the home network: on Linux see `ip addr`, on Windows `ipconfig` (IPv4 line). If something fails, N.E.X.U.S says so (second PC unreachable, wrong token, closed port). Do not run the receiver together with the `/remote` page or the queue client for the same PC.
+
+**Queue mode, nothing to install:** on the second PC open `http://SERVER-IP:3000/remote`, press **Attiva**, and leave the page and the window it opens running. N.E.X.U.S will open sites there. You need a browser that allows popups and a tab that stays open; if you set `[remote] token`, paste it into the page. This mode is used when the second PC IP in the settings is empty. For automatic start or a PC without a browser there is also the queue client — standard library only, the same file on Linux, Windows and macOS:
 
 ```bash
 python client/nexus_client.py --server http://192.168.1.50:3000 --device pc2
@@ -245,12 +327,14 @@ That PC checks the server every two seconds and opens what you ask there:
 - `apri netflix sul pc`
 - `metti Ice Cube sul secondo pc` — downloads on the server, plays on that PC
 
-In `config/nexus.toml` set the name and, if you want, a token:
+In `config/nexus.toml` (or from the chat, ⚙ → Secondo PC) there are name, IP, port and token:
 
 ```toml
 [remote]
 name = "pc2"
-token = ""   # if set, the client must pass --token
+host = ""      # IP of the second PC; empty = queue mode
+port = 8765    # receiver port
+token = ""
 ```
 
 Start it automatically at login:
@@ -284,6 +368,8 @@ nexus/
 │   ├── agent.py         intent router, tool calling, model client
 │   ├── playback.py      audio search/download, cache, /api/media/audio
 │   ├── camera.py        webcam: JPEG frames, MJPEG live view and photos
+│   ├── clock.py         local date and time in Italian
+│   ├── weather.py       geocoding and forecast from Open-Meteo
 │   ├── remote.py        per-device command queues
 │   ├── config.py        TOML config loading
 │   └── skills/          one module per ability: media
@@ -299,7 +385,10 @@ nexus/
 │   └── index.html       local chat interface, no build step
 ├── config/
 │   └── nexus.example.toml
+├── systemd/
+│   └── nexus.service    user service for automatic start
 ├── install.sh
+├── nexus                single command to start everything
 ├── requirements.txt
 ├── requirements-voice.txt
 ├── requirements-media.txt
@@ -311,7 +400,7 @@ nexus/
 - **v0.1 — Skeleton.** ✅ Server, config, local chat, rule-based commands.
 - **v0.2 — Voice.** ✅ Wake word, STT, TTS, spoken replies (microphone not yet tested).
 - **v0.3 — Actions.** ✅ Playback, queue and the second PC done; the installer sets up Ollama and the tool-capable model.
-- **v0.4 — Extensibility.** 🚧 3 skills and settings (data only) in the web UI; documented skill format and examples still missing.
+- **v0.4 — Extensibility.** 🚧 4 skills and settings (data only) in the web UI; documented skill format and examples still missing.
 - **v0.5 — Tutorial.** Complete setup guide, written for people starting from zero, plus `docs/`.
 
 ## Contributing

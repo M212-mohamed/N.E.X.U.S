@@ -71,10 +71,25 @@ record_fps = 15
 # Durata massima di una registrazione, in secondi: poi si ferma da sola.
 max_record_seconds = 600
 
+[weather]
+# Città per «che tempo fa?». Vuoto = la ricava dal fuso orario scelto
+# quando hai installato Debian (/etc/timezone, per esempio Europe/Rome → Roma);
+# se non basta, la prima volta te la chiede e la salva in data/weather.json.
+# Impostala per una città diversa o più precisa. Open-Meteo non richiede chiavi.
+location = ""
+# Secondi di attesa per il servizio meteo.
+timeout = 8
+
 [remote]
-# Nome del secondo computer, quello che esegue client/nexus_client.py.
+# Nome del secondo computer.
 name = "pc2"
-# Se lo imposti, il client deve mandare lo stesso valore (--token).
+# IP del secondo PC su cui gira il ricevitore (client/nexus_client.py --listen).
+# Si può impostare anche dalla chat: ⚙ → Secondo PC. Vuoto = comandi in coda
+# (pagina /remote o client con --server).
+host = ""
+# Porta del ricevitore sul secondo PC.
+port = 8765
+# Se lo imposti, il ricevitore e il client devono usare lo stesso valore (--token).
 token = ""
 
 [media]

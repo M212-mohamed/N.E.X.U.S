@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>N.E.X.U.S · Secondo PC</title>
+    <style>
+      :root {
+        --bg: #0b0e14;
+        --panel: #121722;
+        --line: #1f2735;
+        --text: #e6ebf4;
+        --muted: #8b96aa;
+        --accent: #5ad1c8;
+        --danger: #ff8b8b;
+        --warn: #e8c47a;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        justify-content: center;
+        background: radial-gradient(1200px 600px at 50% -10%, #16202e 0%, var(--bg) 60%);
+        color: var(--text);
+        font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main { width: 100%; max-width: 720px; padding: 24px 20px 32px; display: flex; flex-direction: column; gap: 16px; }
+      header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+      h1 { font-size: 20px; margin: 0; letter-spacing: 0.16em; }
+      header span { color: var(--muted); font-size: 12px; }
+      .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+      p { margin: 0; }
+      .muted { color: var(--muted); font-size: 14px; }
+      .row { display: flex; gap: 10px; flex-wrap: wrap; }
+      label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); flex: 1; min-width: 180px; }
+      input { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: #0e131d; color: var(--text); font: inherit; }
+      input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+      .buttons { display: flex; gap: 8px; }
+      button { padding: 11px 16px; border-radius: 10px; border: 0; background: var(--accent); color: #04211f; font: inherit; font-weight: 600; cursor: pointer; }
+      button.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+      button:disabled { opacity: 0.45; cursor: not-allowed; }
+      .status { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+      .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+      .dot.ok { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+      .dot.warn { background: var(--warn); }
+      .dot.error { background: var(--danger); }
+      #log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow: auto; }
+      #log li { font-size: 13px; padding: 7px 9px; border-radius: 8px; background: #0e131d; border: 1px solid var(--line); word-break: break-word; }
+      #log a { color: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>N.E.X.U.S</h1>
+        <span>secondo PC · modalità remota</span>
+      </header>
+
+      <section class="card">
+        <p>Apri questa pagina sul computer dove vuoi far aprire i siti. Tienila aperta: N.E.X.U.S manda qui i comandi.</p>
+        <div class="row">
+          <label>Nome dispositivo <input id="device" value="pc2" autocomplete="off" /></label>
+          <label>Token (se impostato) <input id="token" type="password" placeholder="lascia vuoto se non c'è" autocomplete="off" /></label>
+        </div>
+        <div class="buttons">
+          <button id="start">Attiva</button>
+          <button id="stop" class="secondary" disabled>Ferma</button>
+        </div>
+        <div class="status"><span id="dot" class="dot"></span><span id="status">Pronto.</span></div>
+        <p class="muted">All'attivazione si apre una finestra: lasciala aperta, è lì che arrivano i siti. Se il browser la blocca, consenti i popup per questo indirizzo. Usa una sola scheda per ogni PC e non insieme al client Python per lo stesso nome.</p>
+      </section>
+
+      <section class="card">
+        <p class="muted">Ultimi comandi</p>
+        <ul id="log"><li class="empty">Nessun comando ancora.</li></ul>
+      </section>
+    </main>
+
+    <script>
+      const deviceInput = document.getElementById("device");
+      const tokenInput = document.getElementById("token");
+      const startBtn = document.getElementById("start");
+      const stopBtn = document.getElementById("stop");
+      const dot = document.getElementById("dot");
+      const statusEl = document.getElementById("status");
+      const logEl = document.getElementById("log");
+
+      const params = new URLSearchParams(location.search);
+      deviceInput.value =
+        params.get("device") || localStorage.getItem("nexus.remote.device") || "pc2";
+      tokenInput.value = localStorage.getItem("nexus.remote.token") || "";
+
+      let active = false;
+      let timer = null;
+      let inFlight = false;
+      let remoteWindow = null;
+      let device = "pc2";
+      let token = "";
+
+      function setStatus(text, kind) {
+        statusEl.textContent = text;
+        dot.className = "dot" + (kind ? " " + kind : "");
+      }
+
+      function addLog(text, url) {
+        const empty = logEl.querySelector(".empty");
+        if (empty) empty.remove();
+        const item = document.createElement("li");
+        item.textContent = text;
+        if (url) {
+          const link = document.createElement("a");
+          link.href = url;
+          link.target = "_blank";
+          link.rel = "noopener";
+          link.textContent = " apri";
+          item.appendChild(link);
+        }
+        logEl.prepend(item);
+        while (logEl.children.length > 20) logEl.lastChild.remove();
+      }
+
+      function authHeaders() {
+        const headers = { Accept: "application/json" };
+        if (token) headers["X-Nexus-Token"] = token;
+        return headers;
+      }
+
+      function start() {
+        if (active) return;
+        device = (deviceInput.value || "pc2").trim() || "pc2";
+        token = tokenInput.value;
+        localStorage.setItem("nexus.remote.device", device);
+        localStorage.setItem("nexus.remote.token", token);
+
+        // Deve restare nel click: è il gesto che autorizza la finestra.
+        const win = window.open("about:blank", "nexus-remote");
+        if (!win) {
+          setStatus("Popup bloccato: consenti le finestre per questo sito e riprova.", "error");
+          return;
+        }
+        try {
+          win.document.title = "N.E.X.U.S · remoto";
+          win.document.body.innerHTML =
+            "<p style='font-family:system-ui;padding:2rem;color:#111'>In attesa dei comandi di N.E.X.U.S…</p>";
+        } catch (error) {
+          // La finestra esiste lo stesso; si può navigare.
+        }
+
+        remoteWindow = win;
+        active = true;
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+        setStatus("In ascolto. Lascia aperta la finestra remota.", "ok");
+        addLog("Modalità remota attiva per «" + device + "».");
+        poll();
+      }
+
+      function stop(message) {
+        active = false;
+        clearTimeout(timer);
+        timer = null;
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        setStatus(message || "Fermo.", message ? "error" : "");
+        if (remoteWindow && !remoteWindow.closed) {
+          try {
+            remoteWindow.close();
+          } catch (error) {
+            // niente
+          }
+        }
+        remoteWindow = null;
+      }
+
+      async function poll() {
+        if (!active || inFlight) return;
+        if (!remoteWindow || remoteWindow.closed) {
+          stop("La finestra remota è stata chiusa: premi Attiva per riaprirla.");
+          return;
+        }
+        inFlight = true;
+        try {
+          const response = await fetch(
+            "/api/remote/next?device=" + encodeURIComponent(device),
+            { headers: authHeaders(), cache: "no-store" }
+          );
+          if (response.status === 401) {
+            stop("Token mancante o errato.");
+            return;
+          }
+          if (response.status === 204) {
+            // Nessun comando in coda.
+          } else if (response.ok) {
+            const command = await response.json();
+            if (command && command.id) await handle(command);
+          } else {
+            setStatus("Il server ha risposto " + response.status + ".", "error");
+          }
+        } catch (error) {
+          setStatus("Server non raggiungibile: riprovo…", "warn");
+        } finally {
+          inFlight = false;
+          if (active) timer = setTimeout(poll, 2000);
+        }
+      }
+
+      async function handle(command) {
+        let ok = true;
+        let error = "";
+
+        if (command.action === "open_url") {
+          let url = String(command.url || "");
+          try {
+            const parsed = new URL(url, location.origin);
+            if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+              throw new Error("schema non ammesso");
+            }
+            url = parsed.toString();
+          } catch (parseError) {
+            ok = false;
+            error = "URL non valido";
+          }
+
+          if (!ok) {
+            addLog("Comando non valido: " + (command.url || ""));
+          } else if (!remoteWindow || remoteWindow.closed) {
+            ok = false;
+            error = "finestra remota chiusa";
+            setStatus("La finestra remota è chiusa: premi Attiva e riprova.", "error");
+            addLog("Non aperto (finestra chiusa): " + url, url);
+          } else {
+            try {
+              remoteWindow.location.href = url;
+              addLog("Apro: " + url, url);
+            } catch (openError) {
+              ok = false;
+              error = String(openError);
+              addLog("Errore aprendo " + url, url);
+            }
+          }
+        } else if (command.action === "notify") {
+          addLog(command.text || "(notifica)");
+          setStatus(command.text || "Notifica ricevuta.", "ok");
+        } else {
+          ok = false;
+          error = "azione sconosciuta: " + command.action;
+          addLog(error);
+        }
+
+        try {
+          await fetch("/api/remote/ack", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...authHeaders() },
+            body: JSON.stringify({ device, id: command.id, ok, error }),
+          });
+        } catch (error) {
+          // Il comando è già stato eseguito; l'ack è solo diagnostica.
+        }
+      }
+
+      startBtn.addEventListener("click", start);
+      stopBtn.addEventListener("click", () => stop());
+      window.addEventListener("beforeunload", () => {
+        if (remoteWindow && !remoteWindow.closed) remoteWindow.close();
+      });
+    </script>
+  </body>
+</html>

@@ -10,7 +10,8 @@ from typing import Any
 
 import httpx
 
-from . import playback, remote, skills
+from . import playback, remote, skills, weather
+from .clock import date_text, time_text
 from .config import Config
 
 WAKE = re.compile(r"^\s*(?:hey\s+|ok\s+)?n\.?e\.?x\.?u\.?s\b[\s,!:.]*", re.IGNORECASE)
@@ -28,6 +29,39 @@ FILLER = re.compile(
 
 MEDIA = re.compile(
     r"^(?P<action>metti in pausa|pausa|riprendi|riproduci|play|stop|ferma|avanti|indietro|next|previous)$",
+    re.IGNORECASE,
+)
+DATE = re.compile(
+    r"^(?:che\s+giorno\s+(?:è|e'|e|siamo)|che\s+data\s+(?:è|e'|e)|quanti\s+ne\s+abbiamo)"
+    r"(?:\s+(?:oggi|adesso))?[\s?.!]*$",
+    re.IGNORECASE,
+)
+TIME = re.compile(
+    r"^(?:che\s+or[ae]\s+(?:è|e'|e|sono)|che\s+ore\s+sono|mi\s+dici\s+l'ora|"
+    r"che\s+ora\s+abbiamo|ora\s+esatta)[\s?.!]*$",
+    re.IGNORECASE,
+)
+CITY = re.compile(
+    r"^(?:sono\s+di|sono\s+a|abito\s+a|vivo\s+a|mi\s+trovo\s+a|"
+    r"la\s+mia\s+città\s+è)\s+(?P<city>.+?)[\s?.!]*$",
+    re.IGNORECASE,
+)
+CITY_STOP = re.compile(
+    r"^(?:che|come|quando|dove|perché|perche|cosa|chi|apri|metti|riproduci|"
+    r"pausa|riprendi|stop|ferma|aiuto|grazie|cancella|mostra|sì|si|no|ok|"
+    r"va\s+bene)\b",
+    re.IGNORECASE,
+)
+WEATHER = re.compile(
+    r"^(?:che\s+tempo\s+(?:fa|è|e'|e|c['’]è|ce\s+sta|farà)|"
+    r"che\s+meteo\s+(?:fa|è|e'|e|c['’]è)|com['’]è\s+il\s+tempo|"
+    r"(?:il\s+)?meteo|mi\s+dici\s+(?:il\s+)?meteo|le\s+previsioni|"
+    r"che\s+temperatura\s+fa)"
+    r"(?:\s+il\s+meteo)?"
+    r"(?:\s+(?:oggi|adesso|ora|stasera|domani))?"
+    r"(?:\s+(?:a|ad|in|per|su|di)\s+(?P<city>.+?))?"
+    r"(?:\s+(?:oggi|adesso|ora|stasera|domani))?"
+    r"[\s?.!]*$",
     re.IGNORECASE,
 )
 TRAILING_PREP = re.compile(r"\s+(?:su|sul|sulla|sullo|in|nella|nel|alla|della)\s*$", re.IGNORECASE)
@@ -68,6 +102,17 @@ def _without_trailing_prep(text: str) -> str:
     return TRAILING_PREP.sub("", text).strip()
 
 
+def _as_city(text: str) -> str | None:
+    """La risposta alla domanda «di dove sei?»: «Roma», «sono di Roma», ecc."""
+    match = CITY.match(text)
+    if match:
+        return match.group("city").strip()
+    clean = text.strip(" .,!;:?")
+    if not clean or len(clean.split()) > 4 or CITY_STOP.match(clean):
+        return None
+    return clean
+
+
 def _tool_arguments(call: dict[str, Any]) -> dict[str, Any]:
     args = (call.get("function") or {}).get("arguments") or {}
     if isinstance(args, str):
@@ -82,12 +127,17 @@ class Agent:
     def __init__(self, config: Config) -> None:
         self.config = config
         self.history: list[dict[str, str]] = []
+        self.pending_city = False
 
     def reset(self) -> None:
         self.history.clear()
+        self.pending_city = False
 
     async def chat(self, message: str) -> Reply:
-        reply = await self._route(_clean(message))
+        cleaned = _clean(message)
+        reply = await self._city_answer(cleaned)
+        if reply is None:
+            reply = await self._route(cleaned)
         if reply is None:
             reply = await self._ask_model(message)
         self.history.append({"role": "user", "content": message})
@@ -122,20 +172,45 @@ class Agent:
         return re.sub(r"\s+", " ", cleaned).strip()
 
     async def _remote_command(self, command: str) -> Reply | None:
-        """Comandi destinati al secondo computer, eseguiti dal suo client."""
+        """Comandi destinati al secondo computer: diretti via IP o in coda."""
         if not self._mentions_remote(command):
             return None
         device = self.config.remote_name
         cleaned = _without_trailing_prep(self._without_remote(command))
+        direct = bool(self.config.remote_host)
+
+        async def send(action: str, url: str) -> tuple[bool, str]:
+            if not direct:
+                queued = remote.push(device, action, url)
+                return True, f"{queued['queued']} in coda"
+            result = await remote.send_direct(
+                self.config.remote_host,
+                self.config.remote_port,
+                self.config.remote_token,
+                action,
+                url=url,
+                server_port=self.config.port,
+            )
+            return bool(result.get("ok")), str(result.get("error") or result.get("message") or "")
 
         match = OPEN.match(cleaned)
         if match:
             resolved = skills.media.resolve_site(match.group("site"))
             if resolved is not None:
                 label, url = resolved
-                queued = remote.push(device, "open_url", url)
+                ok, detail = await send("open_url", url)
+                if not direct:
+                    return Reply(
+                        f"Mandato {label} a {device} ({detail}): si apre lì.",
+                        "rules",
+                        "remote_open",
+                    )
+                if ok:
+                    return Reply(
+                        f"Fatto: {label} aperto su {device}.", "rules", "remote_open"
+                    )
                 return Reply(
-                    f"Mandato {label} a {device} ({queued['queued']} in coda): si apre lì.",
+                    f"Non riesco ad aprire {label} su {device}: {detail}.",
                     "rules",
                     "remote_open",
                 )
@@ -149,9 +224,19 @@ class Agent:
                 )
             except playback.PlaybackUnavailable as exc:
                 return Reply(str(exc), "rules")
-            queued = remote.push(device, "open_url", str(track["url"]))
+            ok, detail = await send("open_url", str(track["url"]))
+            if not direct:
+                return Reply(
+                    f"«{track['title']}» pronto: lo apro su {device} ({detail}).",
+                    "rules",
+                    "remote_play",
+                )
+            if ok:
+                return Reply(
+                    f"«{track['title']}»: lo apro su {device}.", "rules", "remote_play"
+                )
             return Reply(
-                f"«{track['title']}» pronto: lo apro su {device} ({queued['queued']} in coda).",
+                f"«{track['title']}» è pronto, ma non riesco a mandarlo a {device}: {detail}.",
                 "rules",
                 "remote_play",
             )
@@ -182,6 +267,28 @@ class Agent:
         except playback.PlaybackUnavailable as exc:
             return Reply(str(exc), "rules", "media_play")
 
+    async def _city_answer(self, text: str) -> Reply | None:
+        """Se abbiamo appena chiesto la città, la prossima frase può essere la risposta."""
+        if not self.pending_city:
+            return None
+        city = _as_city(text)
+        if city is None:
+            self.pending_city = False
+            return None
+        return await self._city_reply(city)
+
+    async def _city_reply(self, city: str) -> Reply:
+        city = re.sub(
+            r"\s+(?:per\s+favore|grazie)$", "", city, flags=re.IGNORECASE
+        ).strip()
+        try:
+            text = await weather.report(city, self.config)
+        except weather.WeatherUnavailable as exc:
+            return Reply(f"{exc} Riprova con «sono di …».", "rules", "weather")
+        self.pending_city = False
+        weather.save_location(city)
+        return Reply(text, "rules", "weather")
+
     async def _open_site(self, site: str) -> Reply:
         resolved = skills.media.resolve_site(site)
         if resolved is None:
@@ -209,6 +316,34 @@ class Agent:
         reply = await self._player_control(cleaned)
         if reply is not None:
             return reply
+
+        match = DATE.match(cleaned)
+        if match:
+            return Reply(date_text(), "rules", "clock")
+
+        match = TIME.match(cleaned)
+        if match:
+            return Reply(time_text(), "rules", "clock")
+
+        match = CITY.match(cleaned)
+        if match:
+            return await self._city_reply(match.group("city").strip())
+
+        match = WEATHER.match(cleaned)
+        if match:
+            city = (match.group("city") or "").strip()
+            city = re.sub(
+                r"\s+(?:per\s+favore|grazie)$", "", city, flags=re.IGNORECASE
+            ).strip()
+            try:
+                return Reply(
+                    await weather.report(city, self.config), "rules", "weather"
+                )
+            except weather.CityMissing as exc:
+                self.pending_city = True
+                return Reply(str(exc), "rules", "weather")
+            except weather.WeatherUnavailable as exc:
+                return Reply(str(exc), "rules", "weather")
 
         match = OPEN.match(cleaned)
         if match:

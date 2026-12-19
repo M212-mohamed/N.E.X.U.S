@@ -1,0 +1,24 @@
+# Servizio systemd utente per N.E.X.U.S.
+# L'installer lo copia in ~/.config/systemd/user/ e sostituisce il percorso
+# di esempio con la cartella del progetto.
+#
+# A mano:
+#   mkdir -p ~/.config/systemd/user
+#   cp ~/nexus/systemd/nexus.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now nexus
+#   sudo loginctl enable-linger "$USER"
+
+[Unit]
+Description=N.E.X.U.S - assistente self-hosted
+
+[Service]
+Type=simple
+WorkingDirectory="%h/nexus"
+ExecStart="%h/nexus/nexus"
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target
