@@ -232,8 +232,121 @@
         word-break: break-word;
       }
       .voice-error[hidden] { display: none; }
+      .hud-zone {
+        --hud-size: min(74vw, 44vh, 430px);
+        position: relative;
+        flex: none;
+        width: 100%;
+        height: var(--hud-size);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: -2px 0;
+      }
+      .hud {
+        position: relative;
+        width: var(--hud-size);
+        height: var(--hud-size);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .hud-rings {
+        width: 100%;
+        height: 100%;
+        display: block;
+        overflow: visible;
+        filter: drop-shadow(0 0 14px rgba(255, 50, 35, 0.28));
+        transition: filter 0.4s ease;
+      }
+      .ring-spin-slow, .ring-spin-mid, .ring-spin-reverse {
+        transform-box: view-box;
+        transform-origin: 50% 50%;
+      }
+      .ring-spin-slow { animation: hud-spin 58s linear infinite; }
+      .ring-spin-mid { animation: hud-spin 36s linear infinite reverse; }
+      .ring-spin-reverse { animation: hud-spin 27s linear infinite reverse; }
+      @keyframes hud-spin { to { transform: rotate(360deg); } }
+      .hud-zone.mic-on .hud-rings {
+        filter: drop-shadow(0 0 20px rgba(255, 56, 46, 0.65));
+      }
+      .hud-center {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 11px;
+        text-align: center;
+        pointer-events: none;
+      }
+      .hud-name {
+        font-family: var(--mono);
+        font-size: clamp(19px, 2.6vw, 31px);
+        font-weight: 700;
+        letter-spacing: 0.26em;
+        margin-left: 0.26em;
+        color: #fff1ee;
+        text-shadow: 0 0 16px var(--glow), 0 0 36px rgba(255, 56, 46, 0.35);
+      }
+      .mic-btn {
+        position: relative;
+        width: 62px;
+        height: 62px;
+        padding: 0;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: auto;
+        color: #2a0301;
+        background: radial-gradient(circle at 34% 28%, #ff9a86, #d92417 55%, #4a0704 100%);
+        border: 2px solid rgba(255, 160, 140, 0.88);
+        box-shadow: 0 0 22px rgba(255, 56, 46, 0.5), inset 0 0 14px rgba(255, 225, 215, 0.3);
+        transition: box-shadow 0.25s ease, filter 0.25s ease, transform 0.15s ease;
+      }
+      .mic-btn svg { width: 28px; height: 28px; display: block; }
+      .mic-btn:hover:not(:disabled) { filter: brightness(1.12); transform: scale(1.04); }
+      .mic-btn.on {
+        box-shadow: 0 0 30px rgba(255, 70, 52, 0.85), 0 0 60px rgba(255, 56, 46, 0.35), inset 0 0 16px rgba(255, 235, 225, 0.4);
+        animation: mic-breathe 1.9s ease-in-out infinite;
+      }
+      .mic-btn.on::after {
+        content: "";
+        position: absolute;
+        inset: -9px;
+        border-radius: 50%;
+        border: 1px solid var(--accent-soft);
+        opacity: 0.6;
+        animation: mic-ring 1.7s ease-out infinite;
+        pointer-events: none;
+      }
+      @keyframes mic-breathe {
+        50% { box-shadow: 0 0 40px rgba(255, 90, 70, 0.95), 0 0 80px rgba(255, 56, 46, 0.45), inset 0 0 18px rgba(255, 235, 225, 0.5); }
+      }
+      @keyframes mic-ring {
+        from { transform: scale(0.92); opacity: 0.7; }
+        to { transform: scale(1.35); opacity: 0; }
+      }
+      .mic-state {
+        padding: 2px 8px;
+        border-radius: 2px;
+        background: rgba(6, 1, 1, 0.78);
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.16em;
+        color: var(--muted);
+        transition: color 0.25s ease, text-shadow 0.25s ease;
+      }
+      .mic-state.on {
+        color: var(--accent-soft);
+        text-shadow: 0 0 10px var(--glow);
+      }
       #log {
         flex: 1;
+        min-height: 70px;
         overflow-y: auto;
         display: flex;
         flex-direction: column;
@@ -557,13 +670,17 @@
       }
       #updateLog[hidden] { display: none; }
       @media (max-width: 680px) {
-        main { padding: 12px 12px 10px; gap: 10px; }
+        main { padding: 12px 12px 10px; gap: 8px; }
         main::before, main::after { display: none; }
         .hud-header { flex-wrap: wrap; padding: 10px; gap: 8px; }
         .core { width: 32px; height: 32px; }
         h1 { font-size: 17px; letter-spacing: 0.2em; }
         .voice-wrap { order: 5; width: 100%; margin-left: 0; justify-content: flex-start; }
         .actions { margin-left: auto; }
+        .hud-zone { --hud-size: min(82vw, 38vh, 340px); }
+        .mic-btn { width: 54px; height: 54px; }
+        .mic-btn svg { width: 24px; height: 24px; }
+        .hud-name { font-size: clamp(17px, 5.2vw, 24px); }
         .msg { max-width: 92%; font-size: 15px; }
         #form button[type="submit"] { min-width: 78px; padding: 12px 12px; }
         dialog { padding: 16px; width: min(94vw, 500px); }
@@ -571,9 +688,18 @@
       @media (max-width: 430px) {
         .subtitle { display: none; }
         .sound { width: 32px; height: 32px; }
+        .hud-zone { --hud-size: min(80vw, 34vh, 300px); }
+      }
+      @media (max-height: 620px) {
+        .hud-zone { --hud-size: min(60vw, 32vh, 260px); }
+        .mic-btn { width: 46px; height: 46px; }
+        .mic-btn svg { width: 20px; height: 20px; }
+        .mic-state { display: none; }
       }
       @media (prefers-reduced-motion: reduce) {
-        .core, .core::before, .core::after, #voice::before { animation: none !important; }
+        .core, .core::before, .core::after, #voice::before,
+        .ring-spin-slow, .ring-spin-mid, .ring-spin-reverse,
+        .mic-btn.on, .mic-btn.on::after { animation: none !important; }
         #voiceLevel { transition: none; }
       }
     </style>
@@ -597,6 +723,67 @@
         </div>
       </header>
       <div id="voiceError" class="voice-error" hidden></div>
+
+      <div class="hud-zone" id="hudZone">
+        <div class="hud">
+          <svg class="hud-rings" viewBox="0 0 600 600" aria-hidden="true" focusable="false">
+            <defs>
+              <filter id="hudGlow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="4" result="blur" />
+                <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+              </filter>
+              <radialGradient id="hudCore" cx="50%" cy="50%" r="50%">
+                <stop offset="52%" stop-color="#ff382e" stop-opacity="0" />
+                <stop offset="84%" stop-color="#ff382e" stop-opacity="0.11" />
+                <stop offset="100%" stop-color="#ff382e" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+            <circle cx="300" cy="300" r="294" fill="url(#hudCore)" />
+            <g class="ring-spin-slow">
+              <circle cx="300" cy="300" r="288" fill="none" stroke="rgba(255,74,58,0.38)" stroke-width="2" />
+              <circle cx="300" cy="300" r="276" fill="none" stroke="#ff4636" stroke-width="8" stroke-linecap="round" stroke-dasharray="118 34 44 22 86 28 58 24 124 38 50 26 76 24" filter="url(#hudGlow)" opacity="0.9" />
+            </g>
+            <g class="ring-spin-reverse">
+              <circle cx="300" cy="300" r="258" fill="none" stroke="rgba(255,130,110,0.6)" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 11" />
+              <circle cx="300" cy="300" r="246" fill="none" stroke="rgba(255,74,58,0.4)" stroke-width="1.5" />
+            </g>
+            <g class="ring-spin-slow">
+              <circle cx="300" cy="300" r="230" fill="none" stroke="#ff5a48" stroke-width="3" stroke-linecap="round" stroke-dasharray="170 44 72 26 150 40" opacity="0.85" />
+              <circle cx="300" cy="300" r="216" fill="none" stroke="rgba(255,150,130,0.45)" stroke-width="1.5" stroke-dasharray="60 24 120 34" />
+            </g>
+            <g class="ring-spin-mid">
+              <circle cx="300" cy="300" r="198" fill="none" stroke="rgba(255,95,75,0.82)" stroke-width="13" stroke-dasharray="2 6" opacity="0.82" />
+              <circle cx="300" cy="300" r="182" fill="none" stroke="rgba(255,74,58,0.32)" stroke-width="1.5" />
+            </g>
+            <g class="ring-spin-reverse">
+              <circle cx="300" cy="300" r="168" fill="none" stroke="#ff3a2c" stroke-width="8" stroke-linecap="butt" stroke-dasharray="8 8" opacity="0.58" filter="url(#hudGlow)" />
+              <circle cx="300" cy="300" r="150" fill="none" stroke="rgba(255,130,110,0.5)" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 9" />
+            </g>
+            <g class="ring-spin-mid" opacity="0.65">
+              <circle cx="300" cy="300" r="208" fill="none" stroke="#ff6a58" stroke-width="4" stroke-dasharray="1 14" stroke-linecap="square" />
+            </g>
+            <g filter="url(#hudGlow)">
+              <circle cx="300" cy="300" r="132" fill="none" stroke="rgba(255,90,70,0.35)" stroke-width="16" />
+              <circle cx="300" cy="300" r="132" fill="none" stroke="#ff3b2f" stroke-width="5" stroke-linecap="round" stroke-dasharray="410 420" />
+              <circle cx="300" cy="300" r="146" fill="none" stroke="rgba(255,95,75,0.45)" stroke-width="2" stroke-dasharray="100 40 50 30 130 30" />
+            </g>
+            <g class="ring-spin-slow">
+              <circle cx="300" cy="300" r="114" fill="none" stroke="rgba(255,130,110,0.36)" stroke-width="2" stroke-dasharray="4 8" />
+            </g>
+          </svg>
+        </div>
+        <div class="hud-center">
+          <div class="hud-name">N.E.X.U.S</div>
+          <button id="micBtn" type="button" class="mic-btn" title="Attiva il microfono" aria-label="Attiva il microfono" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="2.5" width="6" height="11" rx="3" />
+              <path d="M5.5 10.5a6.5 6.5 0 0 0 13 0" />
+              <path d="M12 17v4.5M8.5 21.5h7" />
+            </svg>
+          </button>
+          <div class="mic-state" id="micState">MIC SPENTO</div>
+        </div>
+      </div>
 
       <div id="log">
         <div class="hint" id="hint">
@@ -728,6 +915,9 @@
       };
       const voiceLabel = document.getElementById("voice");
       const soundBtn = document.getElementById("sound");
+      const micBtn = document.getElementById("micBtn");
+      const micState = document.getElementById("micState");
+      const hudZone = document.getElementById("hudZone");
       let lastWake = "";
       let speakOn = false;
 
@@ -841,6 +1031,17 @@
               ? data.error
               : (voiceLabels[state] || state) + (data.device ? " · " + data.device : "");
           }
+          const active = Boolean(data.active);
+          micBtn.classList.toggle("on", active);
+          micBtn.setAttribute("aria-pressed", active ? "true" : "false");
+          const micLabel = active ? "Spegni il microfono" : "Attiva il microfono";
+          micBtn.title = micLabel;
+          micBtn.setAttribute("aria-label", micLabel);
+          hudZone.classList.toggle("mic-on", active);
+          micState.classList.toggle("on", active);
+          micState.textContent = active
+            ? (state === "listening" ? "IN ASCOLTO" : state === "error" ? "MIC ATTIVO · ERRORE" : "MIC ATTIVO")
+            : "MIC SPENTO";
           if (data.last_heard && data.last_wake_at && data.last_wake_at !== lastWake) {
             lastWake = data.last_wake_at;
             add(data.last_heard, "me");
@@ -850,9 +1051,31 @@
           voiceLabel.textContent = "voce: offline";
           voiceLabel.dataset.state = "error";
           voiceLevel.style.width = "0%";
+          micBtn.classList.remove("on");
+          hudZone.classList.remove("mic-on");
+          micState.classList.remove("on");
+          micState.textContent = "MIC SPENTO";
           if (voiceInfo) voiceInfo.textContent = "server non raggiungibile";
         }
       }
+
+      micBtn.addEventListener("click", async () => {
+        micBtn.disabled = true;
+        try {
+          const res = await fetch("/api/voice/toggle", { method: "POST" });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(typeof data.detail === "string" ? data.detail : "HTTP " + res.status);
+          }
+          await pollVoice();
+          setTimeout(pollVoice, 700);
+        } catch (err) {
+          voiceError.hidden = false;
+          voiceError.textContent = "Microfono: " + err.message;
+        } finally {
+          micBtn.disabled = false;
+        }
+      });
 
       const settingsBtn = document.getElementById("settingsBtn");
       const settingsPanel = document.getElementById("settingsPanel");

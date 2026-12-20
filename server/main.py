@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -22,17 +23,37 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 config = load_config()
 agent = Agent(config)
 speaker = Speaker(config.tts_voice, config.tts_speed)
+_voice_lock = threading.Lock()
+
+
+def _listener_active(application: FastAPI) -> bool:
+    listener = getattr(application.state, "listener", None)
+    return listener is not None and listener.is_alive()
+
+
+def _start_voice(application: FastAPI) -> None:
+    if _listener_active(application):
+        return
+    from voice.listener import VoiceListener
+
+    listener = VoiceListener(agent, config)
+    application.state.listener = listener
+    listener.start()
+
+
+def _stop_voice(application: FastAPI) -> None:
+    listener = getattr(application.state, "listener", None)
+    application.state.listener = None
+    if listener is not None:
+        listener.stop()
+        listener.join(timeout=2.0)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    listener = None
+async def lifespan(application: FastAPI):
+    application.state.listener = None
     if config.voice_enabled:
-        from voice.listener import VoiceListener
-
-        listener = VoiceListener(agent, config)
-        listener.start()
-    app.state.listener = listener
+        _start_voice(application)
     try:
         yield
     finally:
@@ -40,8 +61,7 @@ async def lifespan(app: FastAPI):
             camera.stop_recording()
         except camera.CameraUnavailable:
             pass
-        if listener is not None:
-            listener.stop()
+        _stop_voice(application)
 
 
 app = FastAPI(title="N.E.X.U.S", version="0.1.0", lifespan=lifespan)
@@ -320,9 +340,11 @@ def update_status() -> dict[str, object]:
 @app.get("/api/voice")
 def voice_status() -> dict[str, object]:
     listener = getattr(app.state, "listener", None)
+    active = listener is not None and listener.is_alive()
     if listener is None:
         return {
             "enabled": config.voice_enabled,
+            "active": False,
             "state": "disabled" if not config.voice_enabled else "stopped",
             "wake_word": config.wake_word,
             "model": config.stt_model,
@@ -336,7 +358,18 @@ def voice_status() -> dict[str, object]:
             "level": 0.0,
             "error": "",
         }
-    return {"enabled": True, **listener.status()}
+    return {"enabled": True, "active": active, **listener.status()}
+
+
+@app.post("/api/voice/toggle")
+def voice_toggle() -> dict[str, object]:
+    """Accende o spegne il microfono su richiesta (pulsante nella chat)."""
+    with _voice_lock:
+        if _listener_active(app):
+            _stop_voice(app)
+        else:
+            _start_voice(app)
+    return voice_status()
 
 
 @app.post("/api/voice/simulate")
