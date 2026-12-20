@@ -46,18 +46,6 @@ CITY = re.compile(
     r"la\s+mia\s+città\s+è)\s+(?P<city>.+?)[\s?.!]*$",
     re.IGNORECASE,
 )
-IDENTITY = re.compile(
-    r"^(?:chi\s+sei(?:\s+tu)?|chi\s+è|chi\s+e|come\s+ti\s+chiami|"
-    r"presentati|cosa\s+sei|cosa\s+sai\s+fare|che\s+cosa\s+sai\s+fare|"
-    r"aiuto|help)[\s?.!]*$",
-    re.IGNORECASE,
-)
-IDENTITY_REPLY = (
-    "Sono N.E.X.U.S, il tuo assistente locale: lavoro sul mini server di casa e "
-    "non mando i tuoi dati fuori. Posso chiacchierare con te, dire ora e meteo, "
-    "riprodurre musica, usare la webcam e mandare comandi al secondo PC. "
-    "Prova a chiedermi «che ore sono?» oppure «chi sei?»."
-)
 PLAY_INTENT = re.compile(
     r"\b(?:metti(?:\s+su)?|riproduci|play|ascolta(?:re)?|canzone|brano|"
     r"musica|album|artista|spotify)\b",
@@ -93,12 +81,13 @@ REMOTE_WORDS = re.compile(
     re.IGNORECASE,
 )
 SYSTEM_PROMPT = (
-    "Sei N.E.X.U.S, un assistente self-hosted che gira su un mini server di casa. "
-    "Rispondi in {language}, in modo breve e concreto. "
-    "Hai delle azioni vere (tool): {skills}. Quando la richiesta corrisponde a una di "
-    "queste azioni, chiama il tool invece di spiegare. "
-    "Se non hai un tool adatto, dillo chiaramente invece di inventare. "
+    "Sei N.E.X.U.S, un assistente AI locale che gira su un mini server di casa. "
+    "Parli con l'utente in {language}, in modo naturale, breve e concreto: puoi "
+    "conversare, rispondere a domande, spiegare e dare consigli, non solo eseguire comandi. "
+    "Hai anche azioni vere (tool): {skills}. Chiama un tool solo quando l'utente chiede "
+    "esplicitamente di fare quell'azione; per una domanda normale rispondi con le tue parole. "
     "Non chiamare i tool della musica o dei siti se l'utente non li chiede. "
+    "Se non sai qualcosa, dillo con sincerità invece di inventare. "
     "Il server è headless: non ha un browser da aprire."
 )
 
@@ -331,9 +320,6 @@ class Agent:
     async def _route(self, command: str) -> Reply | None:
         """Riconosce i comandi brevi. Restituisce None se serve il modello."""
         cleaned = command
-
-        if IDENTITY.match(cleaned):
-            return Reply(IDENTITY_REPLY, "rules", "identity")
 
         reply = await self._remote_command(command)
         if reply is not None:

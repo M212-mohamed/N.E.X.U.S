@@ -145,18 +145,21 @@ class VoiceListener(threading.Thread):
         try:
             from . import wakeword
 
+            now = time.monotonic()
             has_wake, _command = wakeword.find(text, self.config.wake_word)
             if has_wake:
                 result = asyncio.run(
                     pipeline.handle(self.agent, text, self.config.wake_word)
                 )
-                # Se ha sentito solo «Nexus», il comando può arrivare nei 10 s dopo.
-                self._followup_until = (
-                    0.0 if result["command"] else time.monotonic() + 10.0
-                )
-            elif time.monotonic() < self._followup_until:
-                self._followup_until = 0.0
+                if result["matched"]:
+                    # Dopo «Nexus, ...» si continua a parlare per 20 s senza ripeterlo;
+                    # se ha sentito solo «Nexus», aspetta il comando per 10 s.
+                    self._followup_until = time.monotonic() + (
+                        10.0 if not result["command"] else 20.0
+                    )
+            elif now < self._followup_until:
                 result = asyncio.run(pipeline.command(self.agent, text))
+                self._followup_until = time.monotonic() + 20.0
             else:
                 result = asyncio.run(
                     pipeline.handle(self.agent, text, self.config.wake_word)
