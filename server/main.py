@@ -65,6 +65,19 @@ async def lifespan(application: FastAPI):
 
 
 app = FastAPI(title="N.E.X.U.S", version="0.1.0", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def no_cache_ui(request, call_next):
+    """Pagina e API sempre fresche: il browser non tiene CSS/JS/HTML vecchi."""
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith(("/static/", "/api/")):
+        if "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
 

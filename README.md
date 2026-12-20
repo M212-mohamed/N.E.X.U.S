@@ -132,7 +132,7 @@ curl -fsSL https://raw.githubusercontent.com/M212-mohamed/N.E.X.U.S/main/install
 1. **Install.** Run the command above. It creates `~/nexus` with the venv, voice, playback and camera; when it has sudo it also installs Ollama and the model.
 2. **Log back in.** Log out and in (or reboot) once: the `audio` and `video` groups only apply to a new session.
 3. **Start.** `nexus` starts Ollama, the voice audio session (when enabled) and the server. If the installer set up the systemd service, it starts by itself (at boot when lingering is enabled); to try it now: `systemctl --user start nexus`.
-4. **Open.** On the server `http://localhost:3000`; from other devices `http://SERVER-IP:3000`. To have sites open on the second PC, use `http://SERVER-IP:3000/remote` (see [Second computer](#second-computer-optional)).
+4. **Open.** On the server `http://localhost:3000`; from other devices `http://SERVER-IP:3000`. Do not open the `web/index.html` file directly: the page talks to the server over HTTP and the server talks to Ollama. To have sites open on the second PC, use `http://SERVER-IP:3000/remote` (see [Second computer](#second-computer-optional)).
 5. **Check voice.** `config/nexus.toml` needs `enabled = true` (listening) and `tts_enabled = true` (spoken replies). If you installed with voice and the installer created the file, they are already set; after a change restart with `systemctl --user restart nexus`.
 6. **Speak.** The microphone is the ASUS laptop's, not your phone's. At the top, next to the camera button 📷, there is the microphone button: click it to turn listening on or off. Say "Nexus, che ore sono?" ("what time is it?") and pause. If you say only "Nexus", it replies "Dimmi." and gives you 10 seconds for the command. Whisper also accepts "Next" and "Nexos"; the reply comes out of the laptop speakers.
 7. **If it does not hear you.** The header shows **voce: in ascolto** with a small bar that moves when you speak; if there is a problem a red box shows the reason. `curl -s http://localhost:3000/api/voice | python3 -m json.tool` shows `state`, `device` (the microphone in use) and `last_heard`; service logs are in `journalctl --user -u nexus -n 50 --no-pager`. The rest is in [Voice](#voice-optional-experimental).
@@ -398,7 +398,9 @@ nexus/
 ├── client/
 │   └── nexus_client.py  runs on the second PC (Linux, Windows, macOS)
 ├── web/
-│   └── index.html       local chat interface, no build step
+│   ├── index.html       local chat interface, no build step
+│   ├── style.css        red J.A.R.V.I.S.-style look
+│   └── app.js           chat, voice, camera and settings
 ├── config/
 │   └── nexus.example.toml
 ├── systemd/
