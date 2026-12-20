@@ -11,10 +11,13 @@ def default_prompt(wake: str = "nexus") -> str:
     Senza questo, whisper trascrive spesso "Nexus" come "Next" o "Next was".
     """
     word = wake.capitalize()
+    # Niente comandi che avviano azioni: Whisper, sul silenzio, può ripetere
+    # il prompt e farebbe partire la musica da solo.
     return (
-        f"{word}, apri YouTube. "
-        f"{word}, apri Spotify e metti Ice Cube. "
-        f"{word}, apri Netflix."
+        f"{word}. "
+        f"{word}, che ore sono? "
+        f"{word}, che tempo fa? "
+        f"{word}, chi sei?"
     )
 
 

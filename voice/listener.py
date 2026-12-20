@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 from datetime import datetime
 
 from server.config import Config
@@ -31,8 +32,11 @@ class VoiceListener(threading.Thread):
             "last_heard": "",
             "last_reply": "",
             "last_wake_at": "",
+            "device": "",
+            "level": 0.0,
             "error": "",
         }
+        self._followup_until = 0.0
 
     # --- stato condiviso con l'API -------------------------------------
 
@@ -50,42 +54,71 @@ class VoiceListener(threading.Thread):
     # --- ciclo di ascolto ----------------------------------------------
 
     def run(self) -> None:
-        problem = audio.check()
-        if problem:
-            self._update(state="error", error=problem)
-            return
+        model_loaded = False
+        while not self._stop_event.is_set():
+            problem = audio.check(self.config.voice_device)
+            if problem:
+                self._update(state="error", error=problem, device="", level=0.0)
+                # Riprova: il microfono può comparire dopo (USB) o dopo il login.
+                if self._stop_event.wait(5.0):
+                    break
+                continue
 
-        try:
-            from .stt import Transcriber, default_prompt
+            if not model_loaded:
+                try:
+                    from .stt import Transcriber, default_prompt
 
-            self._transcriber = Transcriber(
-                self.config.stt_model,
-                self.config.stt_language,
-                self.config.stt_prompt or default_prompt(self.config.wake_word),
-            )
-        except Exception as exc:
-            self._update(state="error", error=f"modello vocale non caricato: {exc}")
-            return
+                    self._transcriber = Transcriber(
+                        self.config.stt_model,
+                        self.config.stt_language,
+                        self.config.stt_prompt or default_prompt(self.config.wake_word),
+                    )
+                    model_loaded = True
+                except Exception as exc:
+                    self._update(
+                        state="error",
+                        error=f"modello vocale non caricato: {exc}",
+                        level=0.0,
+                    )
+                    if self._stop_event.wait(10.0):
+                        break
+                    continue
 
-        self._update(state="listening")
-        try:
-            with audio.Microphone() as microphone:
-                self._loop(microphone)
-        except Exception as exc:
-            self._update(state="error", error=str(exc))
-        else:
-            self._update(state="stopped")
+            try:
+                with audio.Microphone(self.config.voice_device) as microphone:
+                    self._update(
+                        state="listening",
+                        device=microphone.name,
+                        error="",
+                    )
+                    self._loop(microphone)
+            except Exception as exc:
+                self._update(state="error", error=str(exc), level=0.0)
+                if self._stop_event.wait(5.0):
+                    break
+                continue
+            if self._stop_event.is_set():
+                break
+            # _loop esce solo quando stop è richiesto.
+            break
+        self._update(state="stopped", level=0.0)
 
     def _loop(self, microphone) -> None:
         frame_seconds = audio.FRAME / audio.SAMPLE_RATE
         buffer: list = []
         speaking = False
         quiet = 0.0
+        last_level_at = 0.0
 
         for frame in microphone.frames():
             if self._stop_event.is_set():
                 return
-            if audio.energy(frame) >= self.config.energy_threshold:
+            level = audio.energy(frame)
+            now = time.monotonic()
+            if now - last_level_at >= 0.25:
+                last_level_at = now
+                self._update(level=round(level, 4))
+            if level >= self.config.energy_threshold:
                 buffer.append(frame)
                 speaking = True
                 quiet = 0.0
@@ -110,7 +143,24 @@ class VoiceListener(threading.Thread):
 
         self._update(state="thinking", last_heard=text, error="")
         try:
-            result = asyncio.run(pipeline.handle(self.agent, text, self.config.wake_word))
+            from . import wakeword
+
+            has_wake, _command = wakeword.find(text, self.config.wake_word)
+            if has_wake:
+                result = asyncio.run(
+                    pipeline.handle(self.agent, text, self.config.wake_word)
+                )
+                # Se ha sentito solo «Nexus», il comando può arrivare nei 10 s dopo.
+                self._followup_until = (
+                    0.0 if result["command"] else time.monotonic() + 10.0
+                )
+            elif time.monotonic() < self._followup_until:
+                self._followup_until = 0.0
+                result = asyncio.run(pipeline.command(self.agent, text))
+            else:
+                result = asyncio.run(
+                    pipeline.handle(self.agent, text, self.config.wake_word)
+                )
         except Exception as exc:
             self._update(state="listening", error=str(exc))
             return

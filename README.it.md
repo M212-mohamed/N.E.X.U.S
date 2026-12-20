@@ -134,8 +134,8 @@ curl -fsSL https://raw.githubusercontent.com/M212-mohamed/N.E.X.U.S/main/install
 3. **Avvia.** `nexus` mette in moto Ollama, l'audio della voce (se attiva) e il server. Se l'installer ha creato il servizio systemd, parte da solo (all'accensione se il linger è attivo); per provarlo subito: `systemctl --user start nexus`.
 4. **Apri.** Sul server `http://localhost:3000`; dagli altri dispositivi `http://IP-DEL-SERVER:3000`. Per far aprire i siti sul secondo PC, usa `http://IP-DEL-SERVER:3000/remote` (vedi [Secondo computer](#secondo-computer-opzionale)).
 5. **Controlla la voce.** In `config/nexus.toml` devono esserci `enabled = true` (ascolto) e `tts_enabled = true` (risposta ad alta voce). Se hai installato con la voce e il file l'ha creato l'installer, lo sono già; dopo una modifica riavvia con `systemctl --user restart nexus`.
-6. **Parla.** Il microfono è quello del laptop ASUS, non del telefono. Dì «Nexus, che ore sono?» e fermati: la wake word e il comando devono stare nella stessa frase. Whisper accetta anche «Next» e «Nexos»; la risposta esce dalle casse del laptop.
-7. **Se non sente.** `curl -s http://localhost:3000/api/voice | python3 -m json.tool` mostra `state` e `last_heard`; i log del servizio sono in `journalctl --user -u nexus -n 50 --no-pager`. Trovi il resto nella sezione [Voce](#voce-opzionale-sperimentale).
+6. **Parla.** Il microfono è quello del laptop ASUS, non del telefono. Dì «Nexus, che ore sono?» e fermati. Se dici solo «Nexus», risponde «Dimmi.» e hai 10 secondi per dire il comando. Whisper accetta anche «Next» e «Nexos»; la risposta esce dalle casse del laptop.
+7. **Se non sente.** In alto nella chat compare **voce: in ascolto** con una barretta che si muove quando parli; se c'è un problema compare un riquadro rosso con il motivo. `curl -s http://localhost:3000/api/voice | python3 -m json.tool` mostra `state`, `device` (il microfono usato) e `last_heard`; i log del servizio sono in `journalctl --user -u nexus -n 50 --no-pager`. Trovi il resto nella sezione [Voce](#voce-opzionale-sperimentale).
 
 Installa in `~/nexus` tutto quello che serve: progetto, venv, dipendenze di base, playback (yt-dlp + ffmpeg), voce (faster-whisper, Piper e la voce italiana), `config/nexus.toml` con la voce già attiva, il modello vocale, il gruppo audio (e quello video se c'è una webcam), Ollama e `qwen3:1.7b`. Dopo l'installazione serve un nuovo login per i gruppi audio e video. Se hai sudo chiede la password una volta sola per i pacchetti di sistema; senza permessi stampa i comandi esatti. Con la pipe le opzioni si passano così: `curl … | bash -s -- --no-voice` (`--no-media`, `--no-model`, `--no-ollama`, `--no-service`, `--dir`, `--ref`, vedi `--help`). Se `~/nexus` esiste già, lo stesso comando aggiorna codice e dipendenze e lascia `config/nexus.toml`, `data/`, `models/` e `.venv`.
 
@@ -171,6 +171,16 @@ sudo loginctl enable-linger "$USER"
 ```
 
 L'unità usa `~/nexus`: se hai installato altrove, correggi `WorkingDirectory` ed `ExecStart`. Il servizio gira come utente, quindi dopo l'installazione serve un nuovo login per i gruppi `audio` e `video`.
+
+#### Aggiornare
+
+Dal terminale:
+
+```bash
+nexus update
+```
+
+Oppure dalla chat: **⚙ → Aggiorna ora**. L'aggiornamento riscarica il codice, aggiorna le dipendenze e lascia `config/nexus.toml`, `data/`, `models/` e `.venv`. Se il servizio systemd è attivo lo riavvia da solo. Il pulsante nella chat non può chiedere la password di `sudo`: per installare anche pacchetti di sistema usa `nexus update` dal terminale.
 
 ### A mano
 
@@ -230,11 +240,14 @@ python -m voice.tts --download it_IT-riccardo-x_low
 ```toml
 [voice]
 enabled = true
+device = ""          # vuoto = microfono predefinito del sistema
 wake_word = "nexus"
 stt_model = "tiny"
 tts_enabled = true
 tts_voice = "it_IT-riccardo-x_low"
 ```
+
+Con `device = ""` N.E.X.U.S usa il microfono predefinito; se non si apre, prova gli altri ingressi e le frequenze supportate. Puoi forzare un nome (anche parziale) o l'indice mostrato da `arecord -l`. Il nome del microfono in uso si vede in **⚙ → Voce e microfono** e in `GET /api/voice` (`device`).
 
 Questi sono i valori che `install.sh` scrive in un `config/nexus.toml` nuovo; se il file esisteva già, mettili a mano.
 
@@ -243,7 +256,8 @@ La voce predefinita è maschile (Riccardo, 16 kHz). Se preferisci quella femmini
 Riavvia e di' **«Nexus, apri YouTube»**. Al primo avvio scarica anche il modello vocale (circa 75 MB per `tiny`); dopo tutto funziona offline.
 
 - **Avvio unico.** `nexus` avvia Ollama, l'audio della voce (se attiva) e il server; il servizio systemd esegue lo stesso comando all'accensione.
-- **Wake word.** La frase viene cercata nella trascrizione, quindi non c'è nessun modello da addestrare. Whisper tende a scrivere «Nexus» come «Next»: al trascrittore vengono dati esempi di comandi e il matcher accetta gli errori tipici («nexos», «neksus», «next»). Con quel prompt già `tiny` scrive «Nexus, apri YouTube» correttamente.
+- **Wake word.** La frase viene cercata nella trascrizione, quindi non c'è nessun modello da addestrare. Whisper tende a scrivere «Nexus» come «Next»: al trascrittore vengono dati esempi neutri e il matcher accetta gli errori tipici («nexos», «neksus», «next»). Se dici solo «Nexus», risponde «Dimmi.» e aspetta il comando per 10 secondi. Gli esempi vocali non contengono più comandi musicali, così Whisper non può far partire la musica da solo.
+- **Microfono e diagnosi.** In alto la barretta accanto a «voce: in ascolto» mostra il volume che arriva dal microfono; se il microfono non parte, sotto l'intestazione compare il motivo dell'errore. `GET /api/voice` riporta `state`, `device`, `level` e `error`.
 - **Precisione e CPU.** `tiny` è il più veloce; `base` e `small` sono più precisi e più pesanti.
 - **Riproduzione nel browser.** Il pulsante 🔊 fa parlare le risposte nel browser tramite `POST /api/voice/say`, comodo se il server non ha casse.
 - **Senza microfono.** `POST /api/voice/simulate` con `{"text": "Nexus, apri YouTube"}` prova lo stesso percorso, e `/api/voice` spiega perché il microfono non è disponibile.
@@ -273,7 +287,7 @@ Mentre un brano suona l'agente capisce **«pausa», «riprendi», «avanti», «
 
 ### Fotocamera (opzionale)
 
-La webcam del server si apre dalla chat con il pulsante 📷: vedi la diretta, con «Scatta foto» salvi il JPEG nei download del browser e con «Registra» registri un video. Le registrazioni restano sul server: le rivedi dal pannello e le elimini quando vuoi.
+La webcam del server si apre dalla chat con il pulsante 📷: vedi la diretta, con «Scatta foto» salvi il JPEG nei download del browser e con «Registra» registri un video. Le registrazioni restano sul server: le rivedi dal pannello e le elimini quando vuoi. Se manca qualcosa (per esempio `ffmpeg` o il permesso sulla webcam) nel pannello compare **Installa / ripara**: prova a sistemare da solo e, se serve la password, ti dice il comando da scrivere nel terminale.
 
 ```toml
 [camera]

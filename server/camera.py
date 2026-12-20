@@ -7,6 +7,8 @@ playback, quindi non serve compilare OpenCV.
 
 from __future__ import annotations
 
+import getpass
+import os
 import re
 import shutil
 import signal
@@ -94,6 +96,107 @@ def status(config: Config) -> dict[str, object]:
         ),
         "recording_max_seconds": recording.max_seconds if recording else 0,
     }
+
+
+def _run_quiet(cmd: list[str], timeout: int = 180) -> tuple[bool, str]:
+    try:
+        result = subprocess.run(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except Exception as exc:
+        return False, str(exc)
+    if result.returncode == 0:
+        return True, ""
+    lines = (result.stderr or result.stdout or "").strip().splitlines()
+    return False, (lines[-1][:240] if lines else f"codice {result.returncode}")
+
+
+def _install_package(package: str) -> tuple[bool, str]:
+    """Prova a installare un pacchetto con apt, senza chiedere password."""
+    if os.geteuid() == 0:
+        if not shutil.which("apt-get"):
+            return False, "apt-get non disponibile su questo sistema."
+        return _run_quiet(["apt-get", "install", "-y", package])
+    if shutil.which("apt-get") and shutil.which("sudo"):
+        ok, detail = _run_quiet(["sudo", "-n", "apt-get", "install", "-y", package])
+        if ok:
+            return True, ""
+        low = detail.lower()
+        if "password" not in low and ("unable to locate" in low or "not found" in low):
+            # Prova con l'elenco pacchetti aggiornato.
+            _run_quiet(["sudo", "-n", "apt-get", "update"], timeout=120)
+            ok, detail = _run_quiet(["sudo", "-n", "apt-get", "install", "-y", package])
+            if ok:
+                return True, ""
+    return (
+        False,
+        f"Serve installare {package}: apri il terminale e scrivi "
+        f"«sudo apt install -y {package}», poi riprova.",
+    )
+
+
+def install(config: Config) -> dict[str, object]:
+    """Installa/ripara quello che serve alla fotocamera e dice cosa manca."""
+    notes: list[str] = []
+    if _ffmpeg() is None:
+        ok, detail = _install_package("ffmpeg")
+        if not ok:
+            return {"ok": False, "message": detail, "status": status(config)}
+        notes.append("ffmpeg installato.")
+
+    devices = sorted(str(path) for path in Path("/dev").glob("video*"))
+    if not devices:
+        return {
+            "ok": False,
+            "message": "Nessuna webcam trovata: collega la webcam USB e riprova.",
+            "status": status(config),
+        }
+    device = Path(config.camera_device)
+    if not device.exists():
+        return {
+            "ok": False,
+            "message": (
+                f"Trovate webcam ({', '.join(devices)}), ma non {config.camera_device}. "
+                "Cambia device in [camera] di config/nexus.toml."
+            ),
+            "status": status(config),
+        }
+    if not os.access(device, os.R_OK):
+        user = getpass.getuser()
+        added = False
+        if os.geteuid() == 0 or shutil.which("sudo"):
+            cmd = ["usermod", "-aG", "video", user]
+            if os.geteuid() != 0:
+                cmd = ["sudo", "-n"] + cmd
+            added, _ = _run_quiet(cmd, timeout=30)
+        if added:
+            return {
+                "ok": False,
+                "message": (
+                    f"{user} aggiunto al gruppo video. Fai logout e login "
+                    "(o riavvia) e riprova."
+                ),
+                "status": status(config),
+            }
+        return {
+            "ok": False,
+            "message": (
+                f"La webcam {config.camera_device} non è accessibile: esegui "
+                f"«sudo usermod -aG video {user}», rifai il login e riprova."
+            ),
+            "status": status(config),
+        }
+
+    issue = problem(config)
+    if issue:
+        return {"ok": False, "message": issue, "status": status(config)}
+    notes.append("Fotocamera pronta.")
+    return {"ok": True, "message": " ".join(notes), "status": status(config)}
 
 
 def _friendly(stderr: bytes) -> str:

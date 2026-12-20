@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import camera, playback, remote, skills
+from . import camera, playback, remote, skills, updater
 from .agent import Agent
 from .config import load_config, remote_public, update_remote_settings
 from voice import pipeline
@@ -299,6 +299,24 @@ def camera_record_stop() -> dict[str, object]:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
+@app.post("/api/camera/install")
+def camera_install() -> dict[str, object]:
+    return camera.install(config)
+
+
+@app.post("/api/update")
+def update_start() -> dict[str, object]:
+    try:
+        return updater.start()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/api/update/status")
+def update_status() -> dict[str, object]:
+    return updater.status()
+
+
 @app.get("/api/voice")
 def voice_status() -> dict[str, object]:
     listener = getattr(app.state, "listener", None)
@@ -314,6 +332,8 @@ def voice_status() -> dict[str, object]:
             "last_heard": "",
             "last_reply": "",
             "last_wake_at": "",
+            "device": "",
+            "level": 0.0,
             "error": "",
         }
     return {"enabled": True, **listener.status()}

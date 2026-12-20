@@ -7,6 +7,18 @@ set -euo pipefail
 DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 cd "$DIR"
 
+case "${1:-}" in
+    update|upgrade|--update)
+        shift
+        if [ ! -f "$DIR/install.sh" ]; then
+            echo "install.sh non trovato in $DIR: reinstalla N.E.X.U.S con il comando curl." >&2
+            exit 1
+        fi
+        echo "Aggiorno N.E.X.U.S in $DIR (config, dati e modelli restano)…"
+        exec bash "$DIR/install.sh" "$@"
+        ;;
+esac
+
 if [ ! -x ".venv/bin/uvicorn" ]; then
     echo "N.E.X.U.S non è installato in $DIR: esegui prima install.sh." >&2
     exit 1

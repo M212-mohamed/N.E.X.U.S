@@ -46,6 +46,28 @@ CITY = re.compile(
     r"la\s+mia\s+città\s+è)\s+(?P<city>.+?)[\s?.!]*$",
     re.IGNORECASE,
 )
+IDENTITY = re.compile(
+    r"^(?:chi\s+sei(?:\s+tu)?|chi\s+è|chi\s+e|come\s+ti\s+chiami|"
+    r"presentati|cosa\s+sei|cosa\s+sai\s+fare|che\s+cosa\s+sai\s+fare|"
+    r"aiuto|help)[\s?.!]*$",
+    re.IGNORECASE,
+)
+IDENTITY_REPLY = (
+    "Sono N.E.X.U.S, il tuo assistente locale: lavoro sul mini server di casa e "
+    "non mando i tuoi dati fuori. Posso chiacchierare con te, dire ora e meteo, "
+    "riprodurre musica, usare la webcam e mandare comandi al secondo PC. "
+    "Prova a chiedermi «che ore sono?» oppure «chi sei?»."
+)
+PLAY_INTENT = re.compile(
+    r"\b(?:metti(?:\s+su)?|riproduci|play|ascolta(?:re)?|canzone|brano|"
+    r"musica|album|artista|spotify)\b",
+    re.IGNORECASE,
+)
+OPEN_INTENT = re.compile(
+    r"\b(?:apri|aprimi|open|vai\s+su|mostra|sito|youtube|netflix|wikipedia|"
+    r"github|gmail|twitch|raiplay|instagram|amazon|whatsapp)\b",
+    re.IGNORECASE,
+)
 CITY_STOP = re.compile(
     r"^(?:che|come|quando|dove|perché|perche|cosa|chi|apri|metti|riproduci|"
     r"pausa|riprendi|stop|ferma|aiuto|grazie|cancella|mostra|sì|si|no|ok|"
@@ -76,6 +98,7 @@ SYSTEM_PROMPT = (
     "Hai delle azioni vere (tool): {skills}. Quando la richiesta corrisponde a una di "
     "queste azioni, chiama il tool invece di spiegare. "
     "Se non hai un tool adatto, dillo chiaramente invece di inventare. "
+    "Non chiamare i tool della musica o dei siti se l'utente non li chiede. "
     "Il server è headless: non ha un browser da aprire."
 )
 
@@ -309,6 +332,9 @@ class Agent:
         """Riconosce i comandi brevi. Restituisce None se serve il modello."""
         cleaned = command
 
+        if IDENTITY.match(cleaned):
+            return Reply(IDENTITY_REPLY, "rules", "identity")
+
         reply = await self._remote_command(command)
         if reply is not None:
             return reply
@@ -420,12 +446,19 @@ class Agent:
             response.raise_for_status()
             return response.json().get("message") or {}
 
-    async def _execute_tool(self, call: dict[str, Any]) -> tuple[str, str]:
+    async def _execute_tool(
+        self, call: dict[str, Any], user_message: str = ""
+    ) -> tuple[str, str]:
         function = call.get("function") or {}
         name = str(function.get("name", ""))
         skill = skills.get(name)
         if skill is None:
             return name, f"errore: la skill «{name}» non esiste"
+        # Il modello piccolo a volte chiama un tool a caso: esegui solo se la richiesta c'entra.
+        if name in {"media_play", "spotify_search"} and not PLAY_INTENT.search(user_message):
+            return name, "non eseguito: l'utente non ha chiesto musica"
+        if name == "open_site" and not OPEN_INTENT.search(user_message):
+            return name, "non eseguito: l'utente non ha chiesto di aprire un sito"
         if skill.confirm and not self.config.allow_destructive:
             return name, (
                 f"«{name}» richiede una conferma: imposta allow_destructive = true in config/nexus.toml"
@@ -459,7 +492,7 @@ class Agent:
                     }
                 )
                 for call in calls:
-                    name, result = await self._execute_tool(call)
+                    name, result = await self._execute_tool(call, message)
                     used = used or name
                     messages.append({"role": "tool", "content": result, "tool_name": name})
                 data = await self._ollama(messages)

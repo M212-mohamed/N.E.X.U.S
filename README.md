@@ -134,8 +134,8 @@ curl -fsSL https://raw.githubusercontent.com/M212-mohamed/N.E.X.U.S/main/install
 3. **Start.** `nexus` starts Ollama, the voice audio session (when enabled) and the server. If the installer set up the systemd service, it starts by itself (at boot when lingering is enabled); to try it now: `systemctl --user start nexus`.
 4. **Open.** On the server `http://localhost:3000`; from other devices `http://SERVER-IP:3000`. To have sites open on the second PC, use `http://SERVER-IP:3000/remote` (see [Second computer](#second-computer-optional)).
 5. **Check voice.** `config/nexus.toml` needs `enabled = true` (listening) and `tts_enabled = true` (spoken replies). If you installed with voice and the installer created the file, they are already set; after a change restart with `systemctl --user restart nexus`.
-6. **Speak.** The microphone is the ASUS laptop's, not your phone's. Say "Nexus, che ore sono?" ("what time is it?") and pause: the wake word and the command must be in the same sentence. Whisper also accepts "Next" and "Nexos"; the reply comes out of the laptop speakers.
-7. **If it does not hear you.** `curl -s http://localhost:3000/api/voice | python3 -m json.tool` shows `state` and `last_heard`; service logs are in `journalctl --user -u nexus -n 50 --no-pager`. The rest is in [Voice](#voice-optional-experimental).
+6. **Speak.** The microphone is the ASUS laptop's, not your phone's. Say "Nexus, che ore sono?" ("what time is it?") and pause. If you say only "Nexus", it replies "Dimmi." and gives you 10 seconds for the command. Whisper also accepts "Next" and "Nexos"; the reply comes out of the laptop speakers.
+7. **If it does not hear you.** The header shows **voce: in ascolto** with a small bar that moves when you speak; if there is a problem a red box shows the reason. `curl -s http://localhost:3000/api/voice | python3 -m json.tool` shows `state`, `device` (the microphone in use) and `last_heard`; service logs are in `journalctl --user -u nexus -n 50 --no-pager`. The rest is in [Voice](#voice-optional-experimental).
 
 It installs everything needed into `~/nexus`: the project, the venv, the base dependencies, playback (yt-dlp + ffmpeg), voice (faster-whisper, Piper and the Italian voice), `config/nexus.toml` with voice already enabled, the speech model, the audio group (and the video group when a webcam is present), Ollama and `qwen3:1.7b`. A new login is needed after the install for the audio and video groups. If sudo is available it asks for the password once for the system packages; without permissions it prints the exact commands. Through the pipe, pass options like this: `curl … | bash -s -- --no-voice` (`--no-media`, `--no-model`, `--no-ollama`, `--no-service`, `--dir`, `--ref`, see `--help`). If `~/nexus` already exists, the same command updates the code and dependencies and keeps `config/nexus.toml`, `data/`, `models/` and `.venv`.
 
@@ -171,6 +171,16 @@ sudo loginctl enable-linger "$USER"
 ```
 
 The unit assumes `~/nexus`: if you installed elsewhere, fix `WorkingDirectory` and `ExecStart`. The service runs as your user, so a new login is needed after the install for the `audio` and `video` groups.
+
+#### Updating
+
+From the terminal:
+
+```bash
+nexus update
+```
+
+Or from the chat: **⚙ → Aggiorna ora**. The update downloads the code again, upgrades the dependencies and keeps `config/nexus.toml`, `data/`, `models/` and `.venv`. When the systemd service is active it restarts it automatically. The chat button cannot ask for the `sudo` password: use `nexus update` from the terminal when system packages must be installed too.
 
 ### By hand
 
@@ -230,11 +240,14 @@ python -m voice.tts --download it_IT-riccardo-x_low
 ```toml
 [voice]
 enabled = true
+device = ""          # empty = system default microphone
 wake_word = "nexus"
 stt_model = "tiny"
 tts_enabled = true
 tts_voice = "it_IT-riccardo-x_low"
 ```
+
+With `device = ""` N.E.X.U.S uses the default microphone; if it cannot open it, it tries the other inputs and supported sample rates. You can force a name (even partial) or the index shown by `arecord -l`. The microphone in use is shown in **⚙ → Voce e microfono** and in `GET /api/voice` (`device`).
 
 These are the values `install.sh` writes into a new `config/nexus.toml`; if the file already existed, set them by hand.
 
@@ -243,7 +256,8 @@ The default voice is male (Riccardo, 16 kHz). If you prefer the female one, more
 Restart and say **"Nexus, apri YouTube"**. The first start downloads the speech model too (about 75 MB for `tiny`); after that everything is offline.
 
 - **One command.** `nexus` starts Ollama, the voice audio session (when enabled) and the server; the systemd service runs the same command at boot.
-- **Wake word.** The phrase is looked for in the transcript, so there is no model to train. Whisper tends to write "Nexus" as "Next": the transcriber is primed with example commands and the matcher accepts the usual misspellings ("nexos", "neksus", "next"). With that prompt `tiny` already transcribes "Nexus, apri YouTube" exactly.
+- **Wake word.** The phrase is looked for in the transcript, so there is no model to train. Whisper tends to write "Nexus" as "Next": the transcriber is primed with neutral examples and the matcher accepts the usual misspellings ("nexos", "neksus", "next"). If you say only "Nexus", it replies "Dimmi." and waits 10 seconds for the command. The voice examples no longer contain music commands, so Whisper cannot start music on its own.
+- **Microphone and diagnostics.** The bar next to "voce: in ascolto" shows the input level; if the microphone fails, a red box under the header shows the reason. `GET /api/voice` reports `state`, `device`, `level` and `error`.
 - **Accuracy vs CPU.** `tiny` is fastest; `base` and `small` are more accurate and heavier.
 - **Browser playback.** The 🔊 button plays replies in the browser through `POST /api/voice/say`, useful when the server has no speakers.
 - **Without a microphone.** `POST /api/voice/simulate` with `{"text": "Nexus, apri YouTube"}` exercises the same path, and `/api/voice` says why the microphone is unavailable.
@@ -273,7 +287,7 @@ While a track is playing the agent understands **`pausa`, `riprendi`, `avanti`, 
 
 ### Camera (optional)
 
-The server's webcam opens from the chat with the 📷 button: you see the live view, "Scatta foto" saves the JPEG to the browser's downloads, and "Registra" records a video. The recordings stay on the server: you replay and delete them from the panel.
+The server's webcam opens from the chat with the 📷 button: you see the live view, "Scatta foto" saves the JPEG to the browser's downloads, and "Registra" records a video. The recordings stay on the server: you replay and delete them from the panel. If something is missing (for example `ffmpeg` or permission on the webcam) the panel shows **Installa / ripara**: it tries to fix it and, when a password is needed, prints the command to run in the terminal.
 
 ```toml
 [camera]

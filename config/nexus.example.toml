@@ -32,6 +32,9 @@ language = "it"
 # Microfono del mini server. Serve prima: pip install -r requirements-voice.txt
 # (su Debian/Ubuntu anche: sudo apt install libportaudio2)
 enabled = false
+# Microfono: vuoto = predefinito del sistema (se non si apre, prova gli altri).
+# Puoi mettere il nome (anche parziale) o l'indice mostrato da arecord -l.
+device = ""
 # Parola che sveglia l'agente: "nexus apri YouTube".
 wake_word = "nexus"
 # Modello di trascrizione: tiny (veloce) / base / small (più preciso).

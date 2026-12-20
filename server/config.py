@@ -27,6 +27,7 @@ class Config:
     llm_timeout: float = 300.0
     language: str = "it"
     voice_enabled: bool = False
+    voice_device: str = ""
     wake_word: str = "nexus"
     stt_model: str = "tiny"
     stt_language: str = "it"
@@ -91,6 +92,7 @@ def load_config(path: Path | None = None) -> Config:
         llm_timeout=float(llm.get("timeout", default.llm_timeout)),
         language=str(llm.get("language", default.language)),
         voice_enabled=bool(voice.get("enabled", default.voice_enabled)),
+        voice_device=str(voice.get("device", default.voice_device)).strip(),
         wake_word=str(voice.get("wake_word", default.wake_word)),
         stt_model=str(voice.get("stt_model", default.stt_model)),
         stt_language=str(voice.get("stt_language", default.stt_language)),
