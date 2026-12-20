@@ -291,44 +291,18 @@
         color: #fff1ee;
         text-shadow: 0 0 16px var(--glow), 0 0 36px rgba(255, 56, 46, 0.35);
       }
-      .mic-btn {
-        position: relative;
-        width: 62px;
-        height: 62px;
-        padding: 0;
-        border-radius: 50%;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        pointer-events: auto;
-        color: #2a0301;
-        background: radial-gradient(circle at 34% 28%, #ff9a86, #d92417 55%, #4a0704 100%);
-        border: 2px solid rgba(255, 160, 140, 0.88);
-        box-shadow: 0 0 22px rgba(255, 56, 46, 0.5), inset 0 0 14px rgba(255, 225, 215, 0.3);
-        transition: box-shadow 0.25s ease, filter 0.25s ease, transform 0.15s ease;
-      }
-      .mic-btn svg { width: 28px; height: 28px; display: block; }
-      .mic-btn:hover:not(:disabled) { filter: brightness(1.12); transform: scale(1.04); }
-      .mic-btn.on {
-        box-shadow: 0 0 30px rgba(255, 70, 52, 0.85), 0 0 60px rgba(255, 56, 46, 0.35), inset 0 0 16px rgba(255, 235, 225, 0.4);
+      .sound.mic-toggle { color: var(--muted); }
+      .sound.mic-toggle svg { width: 17px; height: 17px; display: block; }
+      .sound.mic-toggle:hover:not(:disabled) { color: #ffd9d2; }
+      .sound.mic-toggle.on {
+        color: #fff3ef;
+        border-color: var(--line-strong);
+        background: radial-gradient(circle at 35% 30%, rgba(255, 110, 88, 0.8), rgba(150, 20, 12, 0.78));
+        box-shadow: 0 0 16px rgba(255, 56, 46, 0.65), inset 0 0 10px rgba(255, 180, 160, 0.35);
         animation: mic-breathe 1.9s ease-in-out infinite;
       }
-      .mic-btn.on::after {
-        content: "";
-        position: absolute;
-        inset: -9px;
-        border-radius: 50%;
-        border: 1px solid var(--accent-soft);
-        opacity: 0.6;
-        animation: mic-ring 1.7s ease-out infinite;
-        pointer-events: none;
-      }
       @keyframes mic-breathe {
-        50% { box-shadow: 0 0 40px rgba(255, 90, 70, 0.95), 0 0 80px rgba(255, 56, 46, 0.45), inset 0 0 18px rgba(255, 235, 225, 0.5); }
-      }
-      @keyframes mic-ring {
-        from { transform: scale(0.92); opacity: 0.7; }
-        to { transform: scale(1.35); opacity: 0; }
+        50% { box-shadow: 0 0 24px rgba(255, 90, 70, 0.9), 0 0 40px rgba(255, 56, 46, 0.35), inset 0 0 12px rgba(255, 200, 185, 0.45); }
       }
       .mic-state {
         padding: 2px 8px;
@@ -678,8 +652,6 @@
         .voice-wrap { order: 5; width: 100%; margin-left: 0; justify-content: flex-start; }
         .actions { margin-left: auto; }
         .hud-zone { --hud-size: min(82vw, 38vh, 340px); }
-        .mic-btn { width: 54px; height: 54px; }
-        .mic-btn svg { width: 24px; height: 24px; }
         .hud-name { font-size: clamp(17px, 5.2vw, 24px); }
         .msg { max-width: 92%; font-size: 15px; }
         #form button[type="submit"] { min-width: 78px; padding: 12px 12px; }
@@ -692,14 +664,12 @@
       }
       @media (max-height: 620px) {
         .hud-zone { --hud-size: min(60vw, 32vh, 260px); }
-        .mic-btn { width: 46px; height: 46px; }
-        .mic-btn svg { width: 20px; height: 20px; }
         .mic-state { display: none; }
       }
       @media (prefers-reduced-motion: reduce) {
         .core, .core::before, .core::after, #voice::before,
         .ring-spin-slow, .ring-spin-mid, .ring-spin-reverse,
-        .mic-btn.on, .mic-btn.on::after { animation: none !important; }
+        .sound.mic-toggle.on { animation: none !important; }
         #voiceLevel { transition: none; }
       }
     </style>
@@ -718,6 +688,13 @@
         </div>
         <div class="actions">
           <button id="cameraBtn" type="button" class="sound" title="Fotocamera">📷</button>
+          <button id="micBtn" type="button" class="sound mic-toggle" title="Attiva il microfono" aria-label="Attiva il microfono" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="2.5" width="6" height="11" rx="3" />
+              <path d="M5.5 10.5a6.5 6.5 0 0 0 13 0" />
+              <path d="M12 17v4.5M8.5 21.5h7" />
+            </svg>
+          </button>
           <button id="settingsBtn" type="button" class="sound" title="Impostazioni">⚙</button>
           <button id="sound" type="button" class="sound" title="Ripeti ad alta voce le risposte">🔇</button>
         </div>
@@ -774,13 +751,6 @@
         </div>
         <div class="hud-center">
           <div class="hud-name">N.E.X.U.S</div>
-          <button id="micBtn" type="button" class="mic-btn" title="Attiva il microfono" aria-label="Attiva il microfono" aria-pressed="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="9" y="2.5" width="6" height="11" rx="3" />
-              <path d="M5.5 10.5a6.5 6.5 0 0 0 13 0" />
-              <path d="M12 17v4.5M8.5 21.5h7" />
-            </svg>
-          </button>
           <div class="mic-state" id="micState">MIC SPENTO</div>
         </div>
       </div>
